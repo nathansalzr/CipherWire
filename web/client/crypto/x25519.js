@@ -6,7 +6,8 @@ import { concat, requireBytes, sameBytes } from './bytes.js';
 export const KEY_BYTES = 32;
 // What comes before the 32 raw bytes in a PKCS #8 X25519 private key (RFC 8410).
 const PKCS8_START = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]);
-const BASE_POINT = new Uint8Array(KEY_BYTES);
+// Combined with a private key, this gives its public key.
+export const BASE_POINT = new Uint8Array(KEY_BYTES);
 BASE_POINT[0] = 9;
 
 // An all-zero result means the other key was one of the few that ignore ours.

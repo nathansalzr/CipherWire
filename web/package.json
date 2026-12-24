@@ -10,12 +10,14 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:browser": "playwright test",
     "lint": "oxlint --deny-warnings"
   },
   "dependencies": {
     "@noble/curves": "2.5.2"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "oxlint": "1.99.0",
     "vite": "8.4.6",
     "vitest": "5.1.2"
