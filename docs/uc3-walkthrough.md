@@ -2,7 +2,7 @@
 
 What we built for UC-3 (US-3 + US-4), which files belong to which task, what each piece does, and why.
 This is the **foundation of the defense**: it gives Alice and Bob a shared secret key the server and MITM can't compute. UC-4 then uses that key to encrypt.
-Design: [`plans/2026-11-13-uc3-secure-session-design.md`](plans/2026-11-13-uc3-secure-session-design.md). Plan: [`plans/2026-11-13-uc3-secure-session-plan.md`](plans/2026-11-13-uc3-secure-session-plan.md).
+Message format: [`protocol.md`](protocol.md).
 
 ## What it does
 
@@ -69,7 +69,7 @@ UC-3 **sets up** the shared key; it doesn't encrypt yet. But it's the enabler fo
 - **Integrity** (UC-4): AES-GCM's auth tag rejects tampered messages.
 - **Authenticity** (UC-5): fingerprint verification catches a MITM that swaps keys.
 
-**Honest limitation (important for the report):** UC-3's exchange is **unauthenticated**. An active MITM could substitute its own keys here and neither side would notice yet — that's the exact gap UC-5 (fingerprint verification) closes. The `fingerprint()` helper is built now so UC-5 can use it.
+**Honest limitation:** UC-3's exchange is **unauthenticated**. An active MITM could substitute its own keys here and neither side would notice yet — that's the exact gap UC-5 (fingerprint verification) closes. The `fingerprint()` helper is built now so UC-5 can use it.
 
 ## Tests
 

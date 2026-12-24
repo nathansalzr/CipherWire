@@ -1,7 +1,7 @@
 # UC-1 walkthrough: plaintext chat
 
 What we built for UC-1 (US-1), which files belong to which task, what each piece does, and why we built it this way.
-Plan: [`plans/2026-11-11-uc1-plaintext-chat.md`](plans/2026-11-11-uc1-plaintext-chat.md). Message format: [`protocol.md`](protocol.md).
+Message format: [`protocol.md`](protocol.md).
 
 ## What it does
 
@@ -28,7 +28,7 @@ Alice's client ──TCP──► server.py ──TCP──► Bob's client
 | **T6** Two-machine test | `docs/two-machine-setup.md` | IP, firewall and hotspot steps for Windows and macOS |
 | **T8** Run instructions | `README.md` ("Running the chat") | Three-terminal quick start |
 | T2 Repo + CI | (done earlier) | `.github/workflows/ci.yml`, tests run on Ubuntu, Windows, macOS |
-| T9 Evidence, T67 tag | (team, by hand) | Screenshot + clip in `05_Evidence`, tag `v0.1-plaintext` |
+| T9 Evidence, T67 tag | (team, by hand) | Tag `v0.1-plaintext` |
 
 ## What each piece does
 
@@ -100,7 +100,7 @@ Alice's client ──TCP──► server.py ──TCP──► Bob's client
 
 Security tests: `test_server_overwrites_from_field`, `test_oversized_frame_drops_only_that_client`, `test_hostile_content_raises_bad_message`, `test_lone_surrogate_gets_bad_message_and_connection_survives`, `test_bad_frame_from_server_is_skipped_not_fatal`, `test_format_message_strips_terminal_control_codes`, `test_registration_error_text_is_sanitized`.
 
-## Known limitations (fine for a class demo, worth naming in the report)
+## Known limitations (fine for a class demo, worth naming)
 
 - **A slow receiver can stall senders.** If someone stops reading, people messaging them wait too. A real server would give each connection its own outgoing queue.
 - **No connection limit or idle timeout.** Lots of idle connections could use up threads (a "slowloris"-style denial of service).
