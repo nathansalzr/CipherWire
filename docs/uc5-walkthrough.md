@@ -1,8 +1,7 @@
 # UC-5 walkthrough: verify a contact's key and catch key changes
 
 What we built for UC-5 (US-7), which files belong to which task, what each piece does, and why.
-This is the **authenticity** layer, and our strongest Q&A material. UC-4 made messages unreadable, but the key exchange itself was never verified. UC-5 shows the attack that still works against that, then the two defenses that stop it.
-Plan: [`plans/2026-11-18-uc5-fingerprint-verification-plan.md`](plans/2026-11-18-uc5-fingerprint-verification-plan.md).
+This is the **authenticity** layer, and the last step of the defense. UC-4 made messages unreadable, but the key exchange itself was never verified. UC-5 shows the attack that still works against that, then the two defenses that stop it.
 
 ## The gap UC-5 closes
 
@@ -87,7 +86,7 @@ Pin files live under `keys/` (already gitignored) and are scoped per local user:
 - **Authenticity ✅:** fingerprints prove *who* holds the key, and TOFU proves it's still the same key over time. This is the piece that makes UC-4's encryption trustworthy.
 - Confidentiality and integrity (UC-4) only hold once you know you're encrypting to the right person, which is what UC-5 establishes.
 
-## Honest limitations (for the report)
+## Honest limitations
 
 - **TOFU trusts the first key it sees.** If an attacker is already in the middle at first contact and the users never compare fingerprints, the attacker's key gets pinned as "trusted". Only the out-of-band check closes that, which is why we keep both.
 - **Users can skip verification.** The security depends on someone actually comparing fingerprints. Real apps have the same problem (most people never check safety numbers).
@@ -105,4 +104,4 @@ Full suite: 155 tests green; `ruff check` and `ruff format --check` clean.
 
 ## What's next
 
-This completes the attack-and-defense arc (UC-1 → UC-5). Remaining work is the report, the slides and the demo (UC-7), plus the evidence screenshots. Forward secrecy and replay protection are documented as future work.
+This completes the attack-and-defense arc (UC-1 → UC-5). Forward secrecy and replay protection are next on the [roadmap](ROADMAP.md).

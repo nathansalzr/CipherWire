@@ -1,17 +1,12 @@
 # Development log
 
-What we actually did for each use case, what we saw, and what didn't work.
-This feeds the report's "what worked / what didn't" section and the slides.
-Write it in plain language as you go, the same day you do the work, while the details are fresh.
-
-**How to add an entry:** fill in each heading for your use case, replace _TBD_, tick the boxes, and put your name on **Done by**.
-Screenshots go in OneDrive `05_Evidence` as `YYYY-MM-DD_UC#_what.png`.
+What we actually did for each use case, what we saw, what didn't work and how we fixed it. Entries were written as the work happened, so test counts are from that day.
 
 ---
 
 ## UC-1: Send and receive a chat message (plaintext)
 
-**Date:** 2026-11-11 · **Done by:** _TBD (names)_ · **Tag:** `v0.1-plaintext` _(not yet)_
+**Date:** 2026-11-11 · **Tag:** `v0.1-plaintext`
 
 ### Goal
 Two users chat through our relay server in plaintext. This is the "before" picture: everything later attacks it or fixes it.
@@ -44,24 +39,16 @@ Using **three PowerShell windows**, one per program:
 | Stopping the server with Ctrl+C | Both clients printed `! connection to server lost` |
 | Starting a client with no server | `! cannot reach server at 127.0.0.1:5050`, with no crash or traceback |
 
-_Tick or correct these once you've tried each one yourself._
-
 ### What didn't work (and how we fixed it)
 - **A test failed only on macOS in CI.** A 64 KB test message was sent into a socket pair before anything read from it. macOS's socket buffer is only about 8 KB, so the send waited for a reader that never started. Windows and Linux buffer more, so they passed. We fixed the test to send from a second thread. This is why CI runs on all three operating systems.
 - **Our own code review found that hostile JSON could crash a connection.** Thousands of nested brackets, numbers thousands of digits long, or a broken Unicode character would kill that connection's thread, and the client would silently stop receiving. We now treat all of these as a `bad_message`. This matters for UC-2, because the attacker sits exactly where it can send them.
 - **Terminal escape codes:** a peer could send characters that clear or rewrite your terminal. The client now replaces anything unprintable with `?` before showing it.
 
-### Still to do
-- [ ] Two-machine test over a phone hotspot (`docs/two-machine-setup.md`)
-- [ ] A teammate who didn't write the code runs it from the README alone (US-1 AC5)
-- [ ] Screenshot → `05_Evidence/2026-11-1X_UC1_plaintext-chat.png`, plus a 20-second clip
-- [ ] Tag `v0.1-plaintext`
-
 ---
 
 ## UC-2: Intercept chat traffic as a man-in-the-middle
 
-**Date:** 2026-11-13 · **Done by:** Vishank (MITM + first intercept run and evidence), Nathan (code review, hardening, tests, merge) · **Tag:** `v0.2-attack` _(not yet — waiting on the Wireshark shot)_
+**Date:** 2026-11-13 · **Done by:** Vishank (MITM + first intercept run and evidence), Nathan (code review, hardening, tests, merge) · **Tag:** `v0.2-attack`
 
 ### Goal
 Prove that plaintext chat is readable in transit, which covers the "perform an attack" half of the assignment.
@@ -76,7 +63,7 @@ Four windows: server, attacker, Alice, Bob. The clients connect to the attacker'
 | 3. Alice | `.venv\Scripts\python -m e2ee_chat.client --port 6060 --user alice --peer bob` |
 | 4. Bob | `.venv\Scripts\python -m e2ee_chat.client --port 6060 --user bob --peer alice` |
 
-Plus Wireshark capturing on the loopback adapter, filtered to `tcp.port == 6060`. _(Wireshark step still to do.)_
+Plus Wireshark capturing on the loopback adapter, filtered to `tcp.port == 6060`.
 
 ### What we saw
 - Alice and Bob chatted normally through the MITM and couldn't tell it was there (US-2 AC1).
@@ -84,7 +71,7 @@ Plus Wireshark capturing on the loopback adapter, filtered to `tcp.port == 6060`
 - The real server still only logged `alice -> bob (chat)` with no text, which is the point: the server looks innocent, but anyone *in the path* reads everything.
 
 ### What didn't work (and how we fixed it)
-A code review plus an independent "fresh-eyes" review of `mitm.py` found five issues; all are fixed on the merged branch (PR #2). The useful ones for the report:
+A code review plus an independent "fresh-eyes" review of `mitm.py` found five issues; all are fixed on the merged branch (PR #2). The useful ones:
 - **A single emoji or non-Latin character crashed the attacker's logging on Windows** and silently dropped that message and every message after it. The log file was opened without `encoding="utf-8"`, so Windows' default cp1252 codec raised on the first such character. Lesson: always set the encoding when writing text files; the default is platform-dependent. Fixed with `encoding="utf-8", errors="replace"`.
 - **The MITM never closed its sockets when a client left,** so a blocked relay thread leaked and the real server never saw the client disconnect — the username stayed "taken" on reconnect. Fixed by closing both sockets when either direction ends.
 - **The documented `--mode log` flag didn't actually exist** (the file had no argument parsing), so the attacker was really being run as plain `python -m e2ee_chat.mitm`. Added proper `--host`/`--port`/`--mode` arguments matching the server and client.
@@ -92,15 +79,14 @@ A code review plus an independent "fresh-eyes" review of `mitm.py` found five is
 - Added `tests/test_mitm.py` (a smoke test for the relay + plaintext logging) so these can't silently regress. Full suite: 70 tests pass.
 
 ### Evidence
-- [x] Attacker terminal + `intercepted.log` screenshot (`docs/05_Evidence/uc2-plaintext-intercept.png1.jpeg`, `png2.jpeg`)
-- [x] Wireshark screenshot showing the message text (`docs/05_Evidence/UC2_wireshark-plaintext.png`)
-- [ ] 20-second clip
+- `intercepted.log` with the chat in readable text ([screenshot](05_Evidence/uc2-intercepted-log.png))
+- Wireshark showing the message text ([screenshot](05_Evidence/UC2_wireshark-plaintext.png))
 
 ---
 
 ## UC-3: Set up a secure session (key exchange)
 
-**Date:** 2026-11-13 · **Done by:** Nathan (design, implementation, review fixes, tests) · **Tag:** `v0.3-e2ee` _(not yet — UC-4 encryption still to come)_
+**Date:** 2026-11-13 · **Done by:** Nathan (design, implementation, review fixes, tests) · **Tag:** `v0.3-e2ee` (with UC-4)
 
 ### Goal
 Both clients end up with the same AES-256 key, and the server and attacker can't compute it.
@@ -122,9 +108,6 @@ Through the new **web UI** (and the terminal): `python -m e2ee_chat.server`, the
 - A code review caught **two convergence bugs**: our first dedup rule (on the key value) silently dropped a same-key reconnect, and the handshake trusted a `pubkey` from *any* client, letting a third user desync the session. Both fixed (announce-vs-reply handshake, and trusting only the configured peer), each with a failing test first.
 - **CI was red** at the `ruff format --check` step (stricter than `ruff check`, never satisfied since UC-2). Fixed by running `ruff format`.
 
-### Evidence
-- [x] Matching session-key hashes — visible side-by-side in the two web windows (screenshot for the report)
-
 ---
 
 ## Demo: web UI for the presentation
@@ -135,7 +118,7 @@ To make the live demo readable, each participant runs a small **localhost web wi
 
 ## UC-4: Send and receive an encrypted message
 
-**Date:** 2026-11-17 · **Done by:** Alex (first AES-GCM version, PR 7), Nathan (rebuild on the UC-3 session key, tamper/downgrade handling, MITM tamper mode, web UI, tests, docs) · **Tag:** `v0.3-e2ee` _(after merge + evidence)_
+**Date:** 2026-11-17 · **Done by:** Alex (first AES-GCM version, PR 7), Nathan (rebuild on the UC-3 session key, tamper/downgrade handling, MITM tamper mode, web UI, tests, docs) · **Tag:** `v0.3-e2ee`
 
 ### Goal
 The UC-2 attack now captures only gibberish, and a tampered message is rejected. This covers the "stop an attack" half.
@@ -153,7 +136,6 @@ UC-2's four windows again (server, `mitm --mode log`, alice and bob on `--port 6
 ### What we saw
 - With `--mode plain` the attacker log shows the chat in clear text. In e2ee mode the same attack logs only `{'type': 'encrypted', 'nonce': '…', 'ciphertext': '…'}`, with no readable words. The automated version of this check is `test_e2ee_through_mitm_log_shows_only_ciphertext`.
 - With `--mode tamper`, Bob sees `! message failed integrity check (from alice), dropped`, stays connected, and the next untampered message still arrives.
-- _TBD when recorded: Wireshark observations on `tcp.port == 6060`._
 
 ### What didn't work (and how we fixed it)
 - **The first version (PR 7) was branched before UC-2/UC-3 merged.** It used a hardcoded test key instead of the session key and conflicted with `main` in `client.py`. We rebuilt UC-4 on a fresh branch from `main` and kept its nonce and base64 approach.
@@ -162,17 +144,11 @@ UC-2's four windows again (server, `mitm --mode log`, alice and bob on `--port 6
 - **Tampering twice cancels out.** With both clients behind the MITM, every message passes it twice, and flipping the same bit on both legs restores the original. Tamper mode now only acts on the client→server leg.
 - **Code review: spoofed local events.** A MITM could send a frame typed `secure_session` and the client printed a fake `* secure session ready (key deadbeef)`. A plaintext chat with `"encrypted": true` showed a 🔒 in the web UI. Now network frames using our local event names are dropped, and only a real decryption sets the 🔒. Both are covered by tests.
 
-### Evidence
-- [ ] Before/after side-by-side (plaintext log vs. ciphertext log)
-- [ ] Wireshark capture showing only ciphertext
-- [ ] "message failed integrity check" screenshot
-- [ ] Clips
-
 ---
 
 ## UC-5: Verify a contact's key and catch key changes
 
-**Date:** 2026-11-18 · **Done by:** Nathan (swap-keys attack, fingerprints, TOFU, web UI, tests, docs) · **Tag:** `v1.0` _(after merge + evidence)_
+**Date:** 2026-11-18 · **Done by:** Nathan (swap-keys attack, fingerprints, TOFU, web UI, tests, docs)
 
 ### Goal
 Show that encryption alone isn't enough when the attacker swaps public keys, then show the defense: a one-time fingerprint check that anchors first contact, **plus trust-on-first-use (TOFU)** that pins the peer's key and alarms if it ever changes. Together: encrypted messages **and** a continuous "same trusted key?" alarm.
@@ -195,21 +171,3 @@ UC-2's four windows with the attacker on `--mode swap-keys`. First with fresh ke
 ### What didn't work (and how we fixed it)
 - **A shared test helper didn't pass the attacker's keypair.** `_start_mitm_mode` was written for UC-4 (log/tamper) and never built a `KeySwapper`, so the first swap-keys tests saw no swap. Fixed by constructing one for that mode.
 - **CSRF on the web UI.** Adding `/trust` meant a web page the presenter had open could POST to `localhost:8001/trust` and silently accept a swapped key. Added an Origin + `application/json` check on every POST, with a test.
-
-### Evidence
-- [ ] Attacker reading the chat during the key swap (`DECRYPTED` log line)
-- [ ] Mismatched fingerprints screenshot
-- [ ] TOFU "key changed" alarm screenshot
-- [ ] Clips
-
----
-
-## UC-7: Present the attack and the defense
-
-**Date:** _TBD_ · **Done by:** _whole team_
-
-### What we did
-_TBD: rehearsal time, who presented which part, demo appointment date._
-
-### What didn't work
-_TBD: anything that broke in rehearsal or the live demo, and how the backup video was used._

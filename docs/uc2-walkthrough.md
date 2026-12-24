@@ -19,7 +19,7 @@ Alice --TCP--> mitm.py (6060) --TCP--> server.py (5050) --TCP--> mitm.py --TCP--
             intercepted.log   (plaintext, gitignored)
 ```
 
-**Why point the clients at the MITM directly?** In a real attack the attacker would use ARP or DNS spoofing to trick the clients onto its port. We skip that and point them there on purpose, on our own machines, and say so in the report. The interception logic is identical; only *how the victim is lured* is simplified.
+**Why point the clients at the MITM directly?** In a real attack the attacker would use ARP or DNS spoofing to trick the clients onto its port. We skip that and point them there on purpose, on our own machines. The interception logic is identical; only *how the victim is lured* is simplified.
 
 ## Files by task
 
@@ -27,10 +27,10 @@ Alice --TCP--> mitm.py (6060) --TCP--> server.py (5050) --TCP--> mitm.py --TCP--
 |---|---|---|
 | **T14** MITM forwarding | `e2ee_chat/mitm.py` | Listen on 6060, open a server connection per client, relay both ways (one thread per direction) |
 | **T15** MITM logging | `e2ee_chat/mitm.py` (`log_message`) | Write timestamp, direction and content to `intercepted.log`; live print to the terminal |
-| **T17** Attack evidence | `docs/05_Evidence/uc2-plaintext-intercept.png*.jpeg` | Screenshots of the attacker terminal and the plaintext log |
+| **T17** Attack evidence | `docs/05_Evidence/uc2-intercepted-log.png`, `UC2_wireshark-plaintext.png` | The plaintext log and the same kind of session in Wireshark |
 | T12 MITM sketch | (design, by hand) | One-page sketch reviewed before coding |
 | T13 Threat model | (design, by hand) | Who the attacker is, what they can see/change, out of scope |
-| T16 README "Running the attack" | `README.md` | Start order, ports, where the log goes, ethics rule — *still to add* |
+| T16 README "Running the attack" | `README.md` | Start order, ports, where the log goes, ethics rule |
 
 `intercepted.log` is **gitignored** (`.gitignore`: `intercepted.log` and `*.log`) and never committed — the captured traffic stays on the attacker's machine. Confirmed with `git ls-files`.
 
@@ -42,9 +42,9 @@ Alice --TCP--> mitm.py (6060) --TCP--> server.py (5050) --TCP--> mitm.py --TCP--
 |---|---|
 | `LISTEN_HOST`/`LISTEN_PORT` | `127.0.0.1:6060` — where clients connect, thinking it's the server |
 | `SERVER_HOST`/`SERVER_PORT` | `127.0.0.1:5050` — the real server the MITM forwards to |
-| `log_message(direction, msg)` | Timestamp the message, print it, and append it to `intercepted.log` |
-| `pump(source, destination, direction)` | Loop: read one message from `source`, log it, send it to `destination`, until the stream ends |
-| `handle_client(client_sock)` | One connected client: open a socket to the real server, then run two pumps — one per direction — so both ways flow at once |
+| `log_message(log_file, direction, msg)` | Timestamp the message, print it, and append it to `intercepted.log` |
+| `pump(source, destination, direction, …)` | Loop: read one message from `source`, log it, send it to `destination`, until the stream ends |
+| `handle_client(client_sock, …)` | One connected client: open a socket to the real server, then run two pumps — one per direction — so both ways flow at once |
 | `main()` | Bind and listen on 6060; accept clients, one thread each |
 
 **How it reuses UC-1.** The MITM imports `recv_msg` / `send_msg` from `protocol.py`, the exact framing the server and client use. It doesn't need to understand the protocol — it just decodes each length-prefixed JSON frame far enough to log and re-send it. That's *why* the relay is transparent: the clients see byte-for-byte what they'd get from the real server.
@@ -53,7 +53,7 @@ Alice --TCP--> mitm.py (6060) --TCP--> server.py (5050) --TCP--> mitm.py --TCP--
 
 ## Design decisions (and why)
 
-- **A transparent relay, not a parser:** the MITM forwards every frame unchanged, so the chat keeps working and the attack is invisible (AC1). Later modes (`--mode tamper`, `--mode swap-keys`) will be the *only* places it changes what passes through.
+- **A transparent relay, not a parser:** the MITM forwards every frame unchanged, so the chat keeps working and the attack is invisible (AC1). Later modes (`--mode tamper` in UC-4, `--mode swap-keys` in UC-5) are the *only* places it changes what passes through.
 - **Reusing `protocol.py`:** the attacker speaks the same wire format as the real server for free. If the protocol changes, the MITM follows automatically.
 - **Log to a file *and* the terminal:** the file is the evidence artifact; the live print is what you screenshot for the demo.
 - **`intercepted.log` is gitignored:** captured traffic is attack output, not source. It must never land in the repo (NFR-4).
@@ -65,7 +65,7 @@ Alice --TCP--> mitm.py (6060) --TCP--> server.py (5050) --TCP--> mitm.py --TCP--
 
 ## Issues found in review and fixed
 
-A code review + independent "fresh-eyes" pass turned up five issues. All are fixed on this branch; the review itself is kept here as a record of the reasoning (good report material).
+A code review + independent "fresh-eyes" pass turned up five issues. All are fixed on this branch; the review itself is kept here as a record of the reasoning.
 
 1. **(High) Non-ASCII message crashed logging on Windows.** `log_message` opened the log with `open(LOG_FILE, "a")` and no `encoding=`, so on Windows it used cp1252. The protocol serializes with `ensure_ascii=False`, so any emoji or non-Latin character (`你好`, `😀`) raised `UnicodeEncodeError`. Because logging happens *before* forwarding and the pump had no error handling, that message was dropped **and so was every later message in that direction** — breaking AC1/AC2/AC3. **Fixed:** open with `encoding="utf-8", errors="replace"`.
 2. **(Medium) Sockets and threads were never closed.** `handle_client` closed nothing, so after a client hung up one pump stayed blocked on its socket forever, the real server never saw the client leave (username stuck as "taken" on reconnect), and sockets/threads leaked per connection. **Fixed:** `handle_client` now shuts down and closes both sockets when either pump ends, which also unblocks the other pump.
@@ -74,10 +74,3 @@ A code review + independent "fresh-eyes" pass turned up five issues. All are fix
 5. **(Low) Concurrent, unlocked log writes.** Both pump threads opened and wrote the log with no lock, so lines could interleave. **Fixed:** a module-level `threading.Lock` guards the print + write (mirroring the send lock in `server.py`).
 
 Minor/left as-is: the log line is a Python dict repr (readable, so AC3 is met; pulling out `from`/`to`/`text` would read even cleaner — a nice-to-have). `--log-file` now lets you point the log somewhere fixed instead of the current directory.
-
-## Still to do (for US-2 to be fully done)
-
-- [ ] **AC5 — Wireshark capture** of the same chat showing the message text in the packets (filter `tcp.port == 6060`), screenshot saved in `05_Evidence`. The committed evidence covers AC2–AC4 (terminal + log) but **not** the Wireshark packet view. *(Manual, needs a person at the keyboard.)*
-- [ ] **T16 — README "Running the attack"** section: start order, ports, where the log goes, the ethics rule.
-- [ ] Tag `v0.2-attack` once AC5 + T16 are done.
-- [ ] Fill in the UC-2 entry in `development-log.md` (date, who ran it) once the run is finalized.

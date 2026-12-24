@@ -1,8 +1,8 @@
-# Two-machine test (T6)
+# Two-machine setup
 
 Goal: the server and Alice on one laptop, Bob on another, chatting over the network (US-1 AC1-AC2).
 
-**Use a phone hotspot or our own router, not campus Wi-Fi.** Campus Wi-Fi usually blocks laptops from talking to each other directly (client isolation). It's also a shared network we don't own, and the ethics rule keeps our traffic off it.
+**Use a phone hotspot or our own router, not campus Wi-Fi.** Campus Wi-Fi usually blocks laptops from talking to each other directly (client isolation). It's also a shared network we don't own, and the project's ethics rule keeps our traffic off it.
 
 ## 1. Join the same network
 
@@ -40,7 +40,7 @@ On the other laptop, using the IP from step 2:
 python -m e2ee_chat.client --host 172.20.10.3 --user bob --peer alice
 ```
 
-Send a message each way. Each should appear in under a second.
+Send a message each way. Each should appear in under a second. Use the terminal client for this: the browser view is meant for a single computer.
 
 ## 5. If it doesn't connect
 
@@ -50,14 +50,9 @@ Send a message each way. Each should appear in under a second.
 | `cannot reach server` after a few seconds | Firewall is blocking port 5050, or the network isolates clients | Re-check the firewall prompt; try another hotspot |
 | Works on one laptop, not across two | Client isolation on the network | Use a different hotspot or our own router |
 
-**Fallback:** if we can't get two laptops talking, run all three terminals on one laptop and note it in the Scope Changes sheet (US-1 AC1 allows this).
+**Fallback:** if we can't get two laptops talking, run all three terminals on one laptop.
 
 ## 6. Clean up
 
 - Stop the server with Ctrl+C.
 - **Windows:** if you want to remove the firewall rule, go to Windows Security → Firewall & network protection → *Allow an app through firewall* and untick or remove Python.
-
-## 7. Record the result
-
-- Mark T6 Done (or note the fallback) on the board.
-- Save a screenshot to OneDrive `05_Evidence` as `YYYY-MM-DD_UC1_two-machine-chat.png` (T9), and record a 20-second clip (T68).
