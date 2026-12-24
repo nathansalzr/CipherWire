@@ -8,13 +8,17 @@
     "node": ">=24"
   },
   "scripts": {
+    "start": "npm run build && node relay/start.js",
+    "build": "vite build",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "playwright test",
+    "load": "node tests/load.js",
     "lint": "oxlint --deny-warnings"
   },
   "dependencies": {
-    "@noble/curves": "2.5.2"
+    "@noble/curves": "2.5.2",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

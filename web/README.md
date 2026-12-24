@@ -2,21 +2,30 @@
 
 An end-to-end encrypted chat for two people, in the browser. It grew out of the course project in [`e2ee_chat/`](../e2ee_chat), which stays as it was.
 
-**Status:** the encryption core and the browser's memory (identity, contacts, safety numbers) are built. There is no page or relay to open yet.
+**Status:** the encryption core, the browser's memory (identity, contacts, safety numbers) and the relay are built. The page is a connection test for now; the chat comes next.
 
-## Run the checks
+## Start it on this computer
 
 Needs Node 24 or newer. From this folder:
 
 ```
 npm ci --ignore-scripts
-npm test
-npm run lint
+npm start
 ```
 
-Success: every test passes and lint prints nothing.
+Success: it prints `CipherWire is running at http://localhost:8080`, and that page says "It works". Only this computer can reach it. Ctrl+C stops it. If the port is taken, set `PORT` to another number.
 
-The storage tests need real browsers. Playwright downloads its own copies once, about 1.5 GB:
+## Run the checks
+
+```
+npm test
+npm run lint
+npm run load
+```
+
+Success: every test passes, lint prints nothing, and the load test (500 connections, about 20 seconds) ends with "Within limits."
+
+Some tests need real browsers. Playwright downloads its own copies once, about 1.5 GB:
 
 ```
 npx playwright install chromium firefox webkit
@@ -38,8 +47,15 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 | `client/trust/identity.js` | This browser's long-term key: made once, never replaced by accident |
 | `client/trust/contacts.js` | Whose key belongs in each room, and whether it was compared |
 | `client/trust/store.js` | Saving all of that in the browser |
-| `tests/browser/` | Tests that need a real browser |
-| `shared/` | The protocol name and the limits that page and relay both use |
+| `client/relay-link.js` | The page's side of a connection to the relay |
+| `client/main.js` | The connection test shown for now |
+| `relay/relay.js` | Rooms, passing bytes on, and every way a connection can end |
+| `relay/limits.js` | How much the relay puts up with |
+| `relay/addresses.js` | Counts per visitor address, in memory only |
+| `relay/site.js` | The page's files and the security headers |
+| `relay/settings.js`, `relay/start.js` | Settings from environment variables, and the program itself |
+| `tests/browser/`, `tests/load.js` | Tests that need a real browser, and the load test |
+| `shared/` | The protocol name, the frame limit, and what page and relay say to each other |
 
 ## Key decisions and why
 
@@ -54,6 +70,13 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 - **"Verified" belongs to one room.** Carrying it over looked convenient, but someone verified in one room could use a leaked link to be first in another and be shown as verified there.
 - **Comparing accepts exactly the key on screen.** If another key arrives before the button is pressed, nothing is saved.
 - **Damaged data is an error.** Quietly making a new identity would set off a key alarm for every contact.
+- **One connection, one chat partner.** When one side leaves, the relay ends the other's connection too, and both start again with a new handshake. Nothing meant for the first partner can reach the next one.
+- **The room id is sent as a message, not in the address.** Addresses end up in logs of proxies and hosts.
+- **Sending never waits.** Data for a slow reader is held up to 64 KB, then that connection is cut. Nobody else slows down. Being cut has its own timer, so a visitor who ignores it is removed all the same.
+- **Everything has a limit from the first byte,** also connections that never ask for anything. One visitor's IPv6 network counts as one address, or the limits would mean nothing.
+- **The log has totals only.** No room ids, addresses or contents, not even in errors.
+- **The relay serves only files it read at the start.** A request is looked up in that list, so there is no path to trick it with.
+- **It refuses to be public without HTTPS.** Someone on the way could change the page, and with it the encryption.
 
 ## What it does not protect against
 
