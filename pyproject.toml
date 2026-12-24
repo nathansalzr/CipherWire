@@ -1,5 +1,5 @@
 [project]
-name = "e2ee-chat"
+name = "cipherwire"
 version = "0.1.0"
 description = "CECS 378 semester project: a chat app, a man-in-the-middle attack on it, and end-to-end encryption that stops it."
 requires-python = ">=3.12"

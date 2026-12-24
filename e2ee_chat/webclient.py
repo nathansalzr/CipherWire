@@ -260,7 +260,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="E2EE Chat web UI (one participant)")
+    parser = argparse.ArgumentParser(description="CipherWire web UI (one participant)")
     parser.add_argument("--user", required=True, help="your username")
     parser.add_argument("--peer", required=True, help="who your messages go to")
     parser.add_argument("--host", default="127.0.0.1", help="relay server (or MITM) address")
