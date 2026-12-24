@@ -1,12 +1,14 @@
-# SecureLine
+# CipherWire
 
-[![CI](https://github.com/nathansalzr/E2EE-Chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nathansalzr/E2EE-Chat/actions/workflows/ci.yml)
+[![CI](https://github.com/nathansalzr/CipherWire/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nathansalzr/CipherWire/actions/workflows/ci.yml)
 
 **An end-to-end encrypted chat that ships with its own attacker.**
 
-SecureLine is a Python chat system that attacks itself, one stage at a time. A man-in-the-middle proxy reads a plaintext chat. End-to-end encryption shuts it out. The proxy then swaps the public keys and reads the chat again, and key fingerprints with trust-on-first-use pinning catch it.
+CipherWire is a Python chat system that attacks itself, one stage at a time. A man-in-the-middle proxy reads a plaintext chat. End-to-end encryption shuts it out. The proxy then swaps the public keys and reads the chat again, and key fingerprints with trust-on-first-use pinning catch it.
 
 Every stage runs from the same code behind a `--mode` flag, so you can compare the vulnerable and defended versions by restarting a program.
+
+It began as a CECS 378 team project called **E2EE Chat**, which is why the Python package is named `e2ee_chat`.
 
 > **The attacker is a feature.** [`e2ee_chat/mitm.py`](e2ee_chat/mitm.py) is a deliberate teaching tool. It speaks only this app's protocol, and clients have to be pointed at it on purpose. See [Ethics](#ethics).
 
@@ -69,8 +71,8 @@ All primitives come from the [`cryptography`](https://cryptography.io) library. 
 You need Python 3.12 or newer.
 
 ```bash
-git clone https://github.com/nathansalzr/E2EE-Chat.git
-cd E2EE-Chat
+git clone https://github.com/nathansalzr/CipherWire.git
+cd CipherWire
 ```
 
 **macOS or Linux:**
@@ -139,7 +141,7 @@ pytest
 
 ## Limitations
 
-SecureLine is a teaching project. It has not been independently audited, so don't use it for real secrets.
+CipherWire is a teaching project. It has not been independently audited, so don't use it for real secrets.
 
 - **No forward secrecy.** Keys are long-lived, so a stolen private key exposes recorded past messages.
 - **No replay protection.** Messages carry no counter, so a repeated message isn't detected.

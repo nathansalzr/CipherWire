@@ -26,13 +26,13 @@ The threat model is in [`security-story.md`](security-story.md).
 Open **four terminals** (PowerShell) and run this in **each one**:
 
 ```powershell
-cd path\to\E2EE-Chat
+cd path\to\CipherWire
 ```
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-**Check every prompt starts with `(.venv)`**, e.g. `(.venv) PS C:\path\to\E2EE-Chat>`. Activation only applies to the terminal you ran it in, so a new terminal starts without it. Without `(.venv)` you're on the system Python, and the first command fails with `ModuleNotFoundError: No module named 'cryptography'`.
+**Check every prompt starts with `(.venv)`**, e.g. `(.venv) PS C:\path\to\CipherWire>`. Activation only applies to the terminal you ran it in, so a new terminal starts without it. Without `(.venv)` you're on the system Python, and the first command fails with `ModuleNotFoundError: No module named 'cryptography'`.
 
 If activation fails with *"running scripts is disabled on this system"*, skip it and call the venv's Python directly. Replace `python` with `.\.venv\Scripts\python.exe` in every command below, e.g.:
 ```powershell
