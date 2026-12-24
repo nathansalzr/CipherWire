@@ -1,9 +1,7 @@
-# Protocol spec v1 (T1)
+# Protocol spec v1
 
-This document defines how every program in the project talks over the network: the server, the client, and later the MITM.
-If you change it, everyone's code has to change too, so propose changes in the group chat first.
-
-**Status:** draft. Review at kickoff, then copy it to OneDrive `02_Design`.
+This document defines how every program in the project talks over the network: the server, the client and the MITM.
+Changing it means changing all three.
 
 ## Framing
 
@@ -59,10 +57,17 @@ The server forwards these three types the same way, by `to`. It doesn't interpre
 | Type | Used in | Shape (client → server) |
 |---|---|---|
 | `chat` | UC-1 | `{"type": "chat", "to": "bob", "text": "hi"}` |
-| `pubkey` | UC-3 | `{"type": "pubkey", "to": "bob", "key": "<base64 X25519 public key>"}` |
+| `pubkey` | UC-3 | `{"type": "pubkey", "to": "bob", "key": "<base64 X25519 public key>", "reply": false}` |
 | `encrypted` | UC-4 | `{"type": "encrypted", "to": "bob", "nonce": "<base64>", "ciphertext": "<base64>"}` |
 
 Because the server never needs to understand `pubkey` or `encrypted`, UC-3, UC-4 and UC-5 only change the clients.
+
+## Handshake (UC-3)
+
+1. On connecting, an e2ee client **announces** its public key: `pubkey` with `"reply": false`. If the peer is offline the server answers `user_offline`, and the exchange happens when the peer connects and announces its own key.
+2. A client that receives an announcement from its configured peer answers with its own key and `"reply": true`. A reply is never answered, so the exchange can't loop. A `pubkey` from anyone else is ignored.
+3. Each side computes the X25519 shared secret and derives the session key with HKDF-SHA256: 32 bytes, no salt, `info` = `e2ee-chat v1 session key`.
+4. Chat is blocked until the session key exists. If the peer announces a different key later, the session key is derived again and the new key is checked against the pinned one.
 
 **Keys are unauthenticated on the wire (UC-5).** The server and a MITM can read or replace a `pubkey`, which is the key-swap attack. The clients defend against it above the protocol: they show a SHA-256 fingerprint of each key for an out-of-band comparison, and they pin a peer's key the first time (`keys/known_peers/<me>/<peer>.pub`, gitignored) and alarm if it later changes.
 

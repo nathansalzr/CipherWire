@@ -2,7 +2,7 @@
 
 This covers what we built for UC-4 (US-5 + US-6), which files belong to which task, what each piece does, and why.
 This is the **"stop an attack" half** of the project. The exact UC-2 attack now captures only ciphertext. If the attacker changes even one bit, the receiver catches it and drops the message.
-Plan: [`plans/2026-11-17-uc4-encrypted-messaging-plan.md`](plans/2026-11-17-uc4-encrypted-messaging-plan.md).
+Message format: [`protocol.md`](protocol.md).
 
 ## What it does
 
@@ -83,7 +83,7 @@ No server change. `protocol.md` already reserved the `encrypted` type, and the s
 - **Authenticity ⏳ (UC-5):** GCM proves the message came from *someone holding the session key*. Because UC-3's key exchange is unauthenticated, an active MITM that swaps public keys would hold that key. UC-5's fingerprint check closes that gap.
 - **Availability:** a tampered message is dropped, not fatal. An attacker that drops everything can still block the chat, which no encryption prevents.
 
-## Honest limitations (for the report)
+## Honest limitations
 
 - **No replay protection:** an attacker can re-send an old valid `encrypted` frame and it will decrypt again. A fix would be a per-message counter in the AAD. This is future work, together with forward secrecy.
 - **Unauthenticated key exchange until UC-5**, as above.
