@@ -495,7 +495,7 @@ def run_command(client: ChatClient, command: str) -> bool:
 
 def main(argv: list[str] | None = None) -> None:
     """Command-line entry point: connect, then send each typed line to --peer."""
-    parser = argparse.ArgumentParser(description="E2EE Chat client")
+    parser = argparse.ArgumentParser(description="CipherWire client")
     parser.add_argument("--host", default="127.0.0.1", help="server address")
     parser.add_argument("--port", type=port_number, default=DEFAULT_PORT)
     parser.add_argument("--user", required=True, help="your username")

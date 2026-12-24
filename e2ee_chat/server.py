@@ -223,7 +223,7 @@ class ChatServer:
 
 def main(argv: list[str] | None = None) -> None:
     """Command-line entry point: parse options, start the server, wait for Ctrl+C."""
-    parser = argparse.ArgumentParser(description="E2EE Chat relay server")
+    parser = argparse.ArgumentParser(description="CipherWire relay server")
     parser.add_argument(
         "--host",
         default="127.0.0.1",

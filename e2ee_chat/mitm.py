@@ -226,7 +226,7 @@ def handle_client(client_sock, server_host, server_port, log_file, mode="log", s
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="E2EE Chat man-in-the-middle (UC-2, UC-4)")
+    parser = argparse.ArgumentParser(description="CipherWire man-in-the-middle (UC-2, UC-4)")
     parser.add_argument("--host", default=LISTEN_HOST, help="address to listen on")
     parser.add_argument(
         "--port",
