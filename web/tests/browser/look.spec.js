@@ -108,6 +108,24 @@ test('a name is only for the person who gave it', async ({ person }) => {
   expect(sent.join('\n')).not.toContain('Samantha');
 });
 
+test('a name given before anyone came is not proof of who came', async ({ person }) => {
+  const [alice, stranger] = [await person(), await person()];
+  const link = await startChat(alice.page);
+  await nameThem(alice.page, 'Sam');
+  await joinChat(stranger.page, link);
+  await expect(status(stranger.page)).toContainText('Connected');
+  await say(stranger.page, 'it is me');
+  await expect(log(alice.page).locator('.them .who')).toHaveText('Sam (not verified)');
+  await expect(alice.page.locator('.tag.other')).toHaveText('Not verified');
+  await expect(alice.page.locator('#chat-title')).toHaveText('Private chat with Sam (not verified)');
+  await button(alice.page, 'Compare safety numbers').click();
+  await button(alice.page, 'They match').click();
+  await button(alice.page, 'Back to the chat').click();
+  await expect(log(alice.page).locator('.them .who')).toHaveText('Sam');
+  await alice.page.reload();
+  await expect(alice.page.locator('#chat-title')).toHaveText('Private chat with Sam');
+});
+
 test('a whole chat with only the keyboard', async ({ person, browserName }) => {
   // Safari's own Tab skips buttons unless it is told otherwise; Alt+Tab is its key for all of them.
   const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';

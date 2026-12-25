@@ -44,7 +44,7 @@ const networkOf = (group) => (group.startsWith('v4') || !group.includes(':') ? n
 
 export class Addresses {
   #all = new Map();
-  #networks = new Map(); // network -> open connections
+  #networks = new Map(); // network -> { sockets, connections } that are open
   #joinsPerMinute;
 
   constructor(joinsPerMinute) {
@@ -59,20 +59,21 @@ export class Addresses {
     return this.#all.get(group);
   }
 
-  // How many connections this address has, and its whole network.
-  using(address) {
-    return { address: this.get(address).connections, network: this.#networks.get(networkOf(addressGroup(address))) ?? 0 };
+  // How many connections or sockets this address has, and its whole network.
+  using(address, what) {
+    return { address: this.get(address)[what], network: this.#networks.get(networkOf(addressGroup(address)))?.[what] ?? 0 };
   }
 
-  // Counts one connection. -> a function that gives it back
-  connect(address) {
+  // Counts one of 'connections' or 'sockets'. -> a function that gives it back
+  take(address, what) {
     const entry = this.get(address);
     const network = networkOf(addressGroup(address));
     const add = (n) => {
-      entry.connections += n;
+      entry[what] += n;
       if (network === null) return;
-      const total = (this.#networks.get(network) ?? 0) + n;
-      if (total) this.#networks.set(network, total);
+      const total = this.#networks.get(network) ?? { sockets: 0, connections: 0 };
+      total[what] += n;
+      if (total.sockets || total.connections) this.#networks.set(network, total);
       else this.#networks.delete(network);
     };
     add(1);

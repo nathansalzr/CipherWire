@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import net from 'node:net';
 import { afterEach, expect, test } from 'vitest';
 import { Channel } from '../client/crypto/channel.js';
@@ -242,6 +243,21 @@ test('connections that never send a request are bounded too', async () => {
   await until(() => open === 3, 'the fourth to be refused');
   await until(() => open === 0, 'the rest to run out of time');
   expect((await request(relay, { path: '/healthz' })).status).toBe(200);
+});
+
+test('silent sockets from one large IPv6 network are bounded too, and given back', async () => {
+  await start({ limits: { socketsPerNetwork: 2 } });
+  const visit = (address) => {
+    const socket = Object.defineProperty(new net.Socket(), 'remoteAddress', { value: address });
+    relay.server.emit('connection', socket);
+    return socket;
+  };
+  const [first, second, third] = [1, 2, 3].map((n) => visit(`2001:db8:1:${n}::1`));
+  expect([first, second, third].map((socket) => socket.destroyed)).toEqual([false, false, true]);
+  expect(visit('2001:db8:2:1::1').destroyed).toBe(false);
+  first.destroy();
+  await once(first, 'close');
+  expect(visit('2001:db8:1:4::1').destroyed).toBe(false);
 });
 
 test('all sockets together are bounded, whoever they belong to', async () => {

@@ -133,7 +133,7 @@ export function createRelay({ publicOrigin, trustProxy, files, limits: overrides
     const connection = {
       socket,
       address,
-      giveBack: addresses.connect(address),
+      giveBack: addresses.take(address, 'connections'),
       goodbye: undefined, // the timer after end()
       roomId: null,
       frames: 0,
@@ -176,10 +176,9 @@ export function createRelay({ publicOrigin, trustProxy, files, limits: overrides
       visits.delete(socket);
     });
     if (trustProxy) return;
-    const address = addresses.get(socket.remoteAddress);
-    address.sockets += 1;
-    socket.once('close', () => { address.sockets -= 1; });
-    if (address.sockets > limits.socketsPerAddress) socket.destroy();
+    socket.once('close', addresses.take(socket.remoteAddress, 'sockets'));
+    const using = addresses.using(socket.remoteAddress, 'sockets');
+    if (using.address > limits.socketsPerAddress || using.network > limits.socketsPerNetwork) socket.destroy();
   });
 
   function refusal(request, address) {
@@ -188,7 +187,7 @@ export function createRelay({ publicOrigin, trustProxy, files, limits: overrides
     // using a visitor's browser to connect.
     if (request.headers.host !== publicHost || request.headers.origin !== publicOrigin) return '403 Forbidden';
     if (connections.size >= limits.connections) return '503 Service Unavailable';
-    const using = addresses.using(address);
+    const using = addresses.using(address, 'connections');
     if (using.address >= limits.connectionsPerAddress || using.network >= limits.connectionsPerNetwork) return '429 Too Many Requests';
     return null;
   }

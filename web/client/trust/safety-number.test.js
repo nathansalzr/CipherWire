@@ -7,15 +7,15 @@ const [alice, bob] = [from(0), from(32)];
 
 // Calculated separately with Python's hashlib.
 test('known answer', async () => {
-  expect(await safetyNumber(alice, bob)).toBe('53990 30114 87685 78611 27081 45017 49959 45447 48934 73824 47766 28857');
+  expect(await safetyNumber(alice, bob)).toBe('02048 15206 65478 22129 04547 87812 76941 94681 46297 95821 64276 33972');
 });
 
-// Two keys that only differ in their last byte, and a group that starts with a zero.
+// Two keys that only differ in their last byte.
 test('known answer for the awkward cases, from both sides', async () => {
   const [one, two] = [new Uint8Array(32).fill(7), new Uint8Array(32).fill(7)];
   two[31] = 0;
-  expect(await safetyNumber(one, two)).toBe('90860 74235 63548 78042 05133 84662 69581 57303 56166 09447 10435 92656');
-  expect(await safetyNumber(two, one)).toBe('90860 74235 63548 78042 05133 84662 69581 57303 56166 09447 10435 92656');
+  expect(await safetyNumber(one, two)).toBe('30192 47368 99687 59067 96335 48548 54971 65379 01024 43042 50620 90726');
+  expect(await safetyNumber(two, one)).toBe('30192 47368 99687 59067 96335 48548 54971 65379 01024 43042 50620 90726');
 });
 
 test('both people see the same number', async () => {

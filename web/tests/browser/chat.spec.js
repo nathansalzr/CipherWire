@@ -127,6 +127,7 @@ test('a changed key blocks the chat until the numbers are compared', async ({ pe
 });
 
 test('a stranger can not make the alarm go away by leaving', async ({ person }) => {
+  test.slow(); // three people and four page loads
   const people = await together(person);
   const { alice, bob, link } = people;
   await number(alice.page);
@@ -241,6 +242,7 @@ test('numbers that do not match are not forgotten when removing the chat fails',
   await alice.page.evaluate(() => { sessionStorage.broken = 'no'; });
   await alice.page.reload(); // now it can be removed
   await expect(alice.page.getByRole('alert')).toContainText('did not match');
+  await expect.poll(() => alice.page.evaluate(() => history.state)).toBeNull(); // until then it would be said again
   await alice.page.reload();
   await expect(alice.page.getByRole('alert')).toBeHidden();
   await expect(alice.page.locator('#rooms > li')).toHaveCount(0);
@@ -391,7 +393,7 @@ test.describe('a hostile relay', () => {
         done = true;
         return attack(frame);
       });
-      await expect(status(bob.page)).toContainText(OPEN);
+      for (const { page } of [alice, bob]) await expect(status(page)).toContainText(OPEN);
       await say(alice.page, 'transfer 100');
       await expect(log(bob.page)).toContainText('altered');
       await expect(log(bob.page)).not.toContainText('transfer');
@@ -402,7 +404,7 @@ test.describe('a hostile relay', () => {
 
   test('a repeated message is shown once, with a warning', async ({ person }) => {
     const { alice, bob } = await attacked(person, (frame, count) => (count === FIRST_TEXT ? [frame, frame] : [frame]));
-    await expect(status(bob.page)).toContainText(OPEN);
+    for (const { page } of [alice, bob]) await expect(status(page)).toContainText(OPEN);
     await say(alice.page, 'once');
     await expect(log(bob.page)).toContainText('altered');
     await expect(log(bob.page).getByText('once', { exact: true })).toHaveCount(1);

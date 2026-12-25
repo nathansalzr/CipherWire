@@ -4,6 +4,7 @@ export const LIMITS = {
   // Sockets are counted from the moment they connect, live connections once they are accepted.
   sockets: 600,
   socketsPerAddress: 40, // not used behind a proxy, where every socket is the proxy's
+  socketsPerNetwork: 200, // IPv6 only, like connectionsPerNetwork
   connections: 500,
   connectionsPerAddress: 20, // a campus or a family can share one address
   connectionsPerNetwork: 100, // IPv6 only: the /48 around it, which one customer can own

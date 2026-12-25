@@ -13,7 +13,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Success: it prints `CipherWire is running at http://localhost:8080`. Only this computer can reach it. Ctrl+C stops it. If the port is taken, set `PORT` to another number.
+Success: it prints `CipherWire is running at http://localhost:24743`. Only this computer can reach it. Ctrl+C stops it. If the port is taken, set `PORT` to another number.
 
 To try a chat you need two people, so two separate browser profiles:
 
@@ -103,6 +103,8 @@ If ports 5174 to 5176 are taken, set `TEST_PORT` to the first of three free ones
 - **"Delivered" is said by the other page, encrypted.** Otherwise a relay could hold back the last message without anyone noticing. A message stays "Sent" until it is confirmed. If nothing comes within 15 seconds, the connection is ended and the message says "May not have been delivered". It is not sent again by itself: it might arrive twice.
 - **A changed key blocks both ways.** Nothing can be sent, and what the other side writes is held back unseen until the numbers are compared.
 - **A stranger can't end the alarm by leaving.** It is saved, and stays until the person has read it or compared numbers.
+- **All twelve groups count.** Someone in between can try many keys until a few groups happen to match. So the page says to read all of it, and making the number takes 50,000 rounds of hashing, which slows every try down.
+- **It has a port of its own, and both addresses behind "localhost".** Browsers keep what a page saves per address and port. Another program with the same ones would count as CipherWire and could read the saved chats.
 - **The numbers on screen never change.** If the key does, the window closes and comparing starts over.
 - **An ended chat can't be opened again in the same browser.** Otherwise ending it and opening the old link would be a quiet way around the key alarm.
 - **The secret leaves the address bar at once,** before anything else happens. It is kept in the browser, so a reload still works.
@@ -113,7 +115,7 @@ If ports 5174 to 5176 are taken, set `TEST_PORT` to the first of three free ones
 - **The page is complete without 3D.** The flat drawing is always there, and the 3D board only covers it. No graphics card, a slow one, a lost one, an error, a wish for less motion or for saving data: each of these leaves the drawing.
 - **3D never loads where a chat is open.** The library is the largest piece of other people's code here, so it stays away from messages. A test checks this.
 - **Nothing is drawn while nothing moves.** The 3D board stops after each movement, so it costs no battery.
-- **You name the other person, not they themselves.** A name someone picks for themselves can be copied, and a stranger called "Sam" looks like Sam. So a name is a private note in your own browser. It is never sent, and a changed key is shown as "New key" instead of under the old name. Once the new key is accepted, what the earlier one wrote is labelled "Earlier key".
+- **You name the other person, not they themselves.** A name someone picks for themselves can be copied, and a stranger called "Sam" looks like Sam. So a name is a private note in your own browser. It is never sent. Until you have compared numbers the page says "Sam (not verified)", because someone else with the link may have come first. A changed key is shown as "New key" instead of under the old name. Once the new key is accepted, what the earlier one wrote is labelled "Earlier key".
 - **No fonts are downloaded.** The page uses condensed typefaces that come with the device, so letters differ a little between systems.
 - **The room id is sent as a message, not in the address.** Addresses end up in logs of proxies and hosts.
 - **Sending never waits.** Data for a slow reader is held up to 64 KB, then that connection is cut. Nobody else slows down. Being cut has its own timer, so a visitor who ignores it is removed all the same.
@@ -128,6 +130,7 @@ If ports 5174 to 5176 are taken, set `TEST_PORT` to the first of three free ones
 - Malware or another person on your unlocked device. Room secrets are saved readable in the browser, so a reload can rejoin.
 - The site itself serving changed code. This is the main difference from an installed app.
 - What your browser keeps by itself: its history may have the link, and it may save text you typed but did not send.
+- Another program on your own computer that takes CipherWire's address while CipherWire is not running, if you open that address then.
 - Other apps the link was sent through, which still have it.
 - The relay seeing which addresses are connected, when, roughly how much they send, and that it is the same chat as last time.
 - A relay that has been changed to interfere. By pretending to be the other person it can learn your public key before the handshake fails, and use that to see that two chats are yours. It learns no message and no private key, and the chat never opens.

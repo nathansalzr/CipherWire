@@ -224,7 +224,8 @@ export class Conversation {
 
   async #open(line, peerKey) {
     const keys = { peerKey, ownKey: this.#identity.publicKey };
-    const number = await safetyNumber(keys.peerKey, keys.ownKey);
+    const again = this.#compare && sameBytes(this.#compare.peerKey, peerKey); // the number takes a moment to make
+    const number = again ? this.#compare.number : await safetyNumber(keys.peerKey, keys.ownKey);
     let trust;
     try {
       trust = await this.#contacts.meet(this.#room.id, keys);

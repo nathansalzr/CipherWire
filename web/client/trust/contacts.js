@@ -78,8 +78,9 @@ export class Contacts {
   // unusedSecret is for the invite link: only there while nobody has used it. known: someone
   // has been here. stranger: see saveRoom.
   async about(roomId) {
+    const own = await this.#store.get('identity', 'me');
     const room = requireUsable(await this.#store.get('rooms', roomId));
-    return { unusedSecret: room.expected ? null : room.secret, known: Boolean(room.expected), stranger: room.stranger, name: room.name };
+    return { trust: listedTrust(room, own?.publicKey), unusedSecret: room.expected ? null : room.secret, known: Boolean(room.expected), stranger: room.stranger, name: room.name };
   }
 
   // -> [{ id, name, startedAt, trust, stranger }], newest first. trust is as below, or 'nobody' so far.

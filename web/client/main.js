@@ -167,6 +167,7 @@ async function showChat(store, contacts, roomId) {
   const view = createView({
     link: about.unusedSecret && inviteLink(location.origin, about.unusedSecret),
     known: about.known,
+    verified: about.trust === 'verified',
     name: about.name,
     onRename: (text) => {
       const renamed = contacts.rename(roomId, text);

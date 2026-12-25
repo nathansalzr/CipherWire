@@ -3,7 +3,7 @@
 import { MAX_TEXT_CHARS } from '../../shared/limits.js';
 import { CAN_RETRY } from './conversation.js';
 import { createBoard } from '../look/cord.js';
-import { MARKS, NOTICES, alarmText, heldText, otherTag, statusText } from './words.js';
+import { MARKS, NOTICES, alarmText, calledName, heldText, otherTag, statusText } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,10 +44,11 @@ function logItem(entry, name) {
 }
 
 // onEnd(why): the person wants this chat gone for good.
-// known: whether the other person has been here before. onRename(text) saves the person's name for the other one -> the name as saved, or null.
-export function createView({ link, known, name: savedName, onRename, onEnd }) {
+// known: whether the other person has been here before, verified: and was compared with. onRename(text) saves the person's name for the other one -> the name as saved, or null.
+export function createView({ link, known, verified, name: savedName, onRename, onEnd }) {
   let conversation;
   let name = savedName;
+  let proven = verified; // that whoever was here last is the one the name is for
   const board = createBoard(document.querySelector('.board'));
   let onScreen = null; // the numbers in the open dialog
   let changedWhileComparing = false;
@@ -103,7 +104,7 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
         if (entry.from === 'them') board.carry(entry, 'them', 1);
         if (entry.from === 'me') pinned = true;
         else if (!pinned) $('newer').hidden = false;
-        items.set(entry, logItem(entry, name));
+        items.set(entry, logItem(entry, calledName(name, proven)));
         list.append(items.get(entry));
       }
       const mark = entry.mark && items.get(entry).querySelector('.mark');
@@ -161,9 +162,12 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
     if (stopped || state.trust === 'verified') changedWhileComparing = false;
     board.show(state);
     met ||= state.status === 'open';
+    if (['verified', 'unverified'].includes(state.trust)) proven = state.trust === 'verified'; // an alarm is about another key
     if (state.why === 'forgotten') forgetName();
-    document.querySelector('.tag.other').textContent = otherTag(state, name, met);
-    $('chat-title').textContent = name && state.trust !== 'changed' ? `Private chat with ${name}` : 'Private chat';
+    document.querySelector('.tag.other').textContent = otherTag(state, name, { met, proven });
+    const called = calledName(name, proven);
+    $('chat-title').textContent = name && state.trust !== 'changed' ? `Private chat with ${called}` : 'Private chat';
+    for (const who of document.querySelectorAll('#log .them .who:not(.earlier)')) if (who.textContent !== (called ?? 'Them')) who.textContent = called ?? 'Them';
     // While it keeps trying, not a word for every try.
     if (state.status !== 'connecting' || shownStatus !== 'lost') {
       showLines($('status'), statusText(state));
@@ -226,7 +230,6 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
     }
     $('name-note').textContent = saved ? 'Only you see this name. It stays in this browser.' : 'The name could not be saved. Try again.';
     if ($('name').value === text) $('name').value = name ?? '';
-    for (const who of document.querySelectorAll('#log .them .who:not(.earlier)')) who.textContent = name ?? 'Them';
     return render();
   });
   function openSide(open) {
@@ -296,7 +299,7 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
     changedWhileComparing = false;
     setNumbers({
       title: 'Read these numbers to each other',
-      text: 'Call or meet the other person. Don\'t do it in this chat: someone in between could change them. If every digit is the same, nobody is in between. If not, end the chat.',
+      text: 'Call or meet the other person. Don\'t do it in this chat: someone in between could change them. Read all twelve groups: a few that match prove nothing. If every digit is the same, nobody is in between. If not, end the chat.',
       done: false,
     });
     $('number').replaceChildren(...onScreen.number.split(' ').flatMap((group) => {

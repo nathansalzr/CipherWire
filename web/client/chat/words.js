@@ -73,10 +73,15 @@ export const TRUST = {
   verified: 'verified',
   changed: 'key changed, compare numbers',
 };
-// Beside the other jack. A name is only for the key that belongs to it. met: someone has been here.
-export function otherTag({ status, trust }, name, met) {
+// The name was given to whoever should be there. Only comparing numbers shows that they are.
+export const calledName = (name, proven) => (name && !proven ? `${name} (not verified)` : name);
+
+// Beside the other jack, where there is little room. met: someone has been here.
+export function otherTag({ status, trust }, name, { met = true, proven = false } = {}) {
   if (trust === 'changed') return 'New key';
-  return name ?? (status === 'waiting' && !met ? 'Nobody yet' : 'Them');
+  if (status === 'waiting' && !met) return 'Nobody yet';
+  if (!name) return 'Them';
+  return proven ? name : 'Not verified';
 }
 
 export const STRANGER_LISTED = 'someone else was here';
