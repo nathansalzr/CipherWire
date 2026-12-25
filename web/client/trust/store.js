@@ -17,6 +17,8 @@ export async function openStore() {
   const db = await result(opening);
   // A later version in another tab must not wait for this one.
   db.onversionchange = () => db.close();
+  // Tells other tabs that something was saved, not what: they look for themselves.
+  const tabs = new BroadcastChannel(NAME);
 
   // Runs `work` as one step: other tabs see all of its changes or none, and nothing changes
   // between its reads and its writes. Inside, only wait for tx calls: waiting for anything
@@ -28,10 +30,15 @@ export async function openStore() {
       transaction.onabort = () => reject(transaction.error ?? new Error('not saved'));
     });
     done.catch(() => {}); // reported below
+    let changed = false;
+    const write = (request) => {
+      changed = true;
+      return result(request);
+    };
     const tx = {
       get: (name, key) => result(transaction.objectStore(name).get(key)),
-      put: (name, key, value) => result(transaction.objectStore(name).put(value, key)),
-      clear: (name) => result(transaction.objectStore(name).clear()),
+      put: (name, key, value) => write(transaction.objectStore(name).put(value, key)),
+      clear: (name) => write(transaction.objectStore(name).clear()),
     };
     let answer;
     try {
@@ -45,6 +52,7 @@ export async function openStore() {
       throw error;
     }
     await done; // saved for real, not only asked for
+    if (changed) tabs.postMessage(null);
     return answer;
   }
 
@@ -52,6 +60,12 @@ export async function openStore() {
     change,
     // async, so that a closed database is a rejected promise here too
     get: async (name, key) => result(db.transaction(name).objectStore(name).get(key)),
+    async entries(name) {
+      const saved = db.transaction(name).objectStore(name);
+      const [keys, values] = await Promise.all([result(saved.getAllKeys()), result(saved.getAll())]);
+      return keys.map((key, i) => [key, values[i]]);
+    },
+    onOtherTab: (heard) => tabs.addEventListener('message', () => heard()),
     count: async (name) => result(db.transaction(name).objectStore(name).count()),
   };
 }

@@ -156,3 +156,44 @@ test('forgetting the device removes the identity and rooms, with another tab ope
   expect(await run(page, ['meet', 1, 5])).toEqual(['unverified']);
   expect(await identity()).not.toBe(before);
 });
+
+test('the list shows every chat with what is known about the other person, but no ended ones', async ({ page }) => {
+  await run(page, ['meet', 1, 5], ['meet', 2, 5], ['confirmCompared', 2, 5], ['meet', 3, 5], ['meet', 3, 6], ['meet', 4, 5]);
+  const list = await page.evaluate(async () => {
+    const contacts = new app.Contacts(store);
+    await contacts.endRoom((await contacts.saveRoom(app.key(4))).id);
+    await contacts.saveRoom(app.key(7));
+    const names = Object.fromEntries(await Promise.all([1, 2, 3, 4, 7].map(async (n) => [(await app.deriveRoom(app.key(n))).id, n])));
+    return (await contacts.list()).map(({ id, trust }) => [names[id], trust]);
+  });
+  expect(list.sort()).toEqual([[1, 'unverified'], [2, 'verified'], [3, 'changed'], [7, 'nobody']]);
+});
+
+test('the secret for an invite link is only given out until someone has come', async ({ page }) => {
+  const secrets = await page.evaluate(async () => {
+    const contacts = new app.Contacts(store);
+    const { publicKey: ownKey } = await app.loadIdentity(store, await app.loadX25519());
+    const { id } = await contacts.saveRoom(app.key(3));
+    const before = app.hex((await contacts.about(id)).unusedSecret);
+    await contacts.meet(id, { peerKey: app.key(5), ownKey });
+    return [before, (await contacts.about(id)).unusedSecret];
+  });
+  expect(secrets).toEqual(['03'.repeat(32), null]);
+});
+
+test('meeting the same key again saves nothing, so tabs do not keep waking each other', async ({ page }) => {
+  await run(page, ['meet', 1, 5]);
+  const puts = await page.evaluate(async () => {
+    const contacts = new app.Contacts(store);
+    const { publicKey: ownKey } = await app.loadIdentity(store, await app.loadX25519());
+    const { id } = await contacts.saveRoom(app.key(1));
+    const original = IDBObjectStore.prototype.put;
+    let count = 0;
+    IDBObjectStore.prototype.put = function (...args) { count += 1; return original.apply(this, args); };
+    await contacts.meet(id, { peerKey: app.key(5), ownKey });
+    const same = count;
+    await contacts.meet(id, { peerKey: app.key(6), ownKey });
+    return [same, count];
+  });
+  expect(puts).toEqual([0, 1]);
+});

@@ -3,17 +3,15 @@ import { expect, test } from '@playwright/test';
 // The built page, served by the real relay as `npm start` does.
 test.use({ baseURL: 'http://localhost:5175' });
 
-test('the start page sends an encrypted message through the relay, within its own policy', async ({ page }) => {
+test('npm start serves a page that starts a chat, within its own policy', async ({ page }) => {
   const problems = [];
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) problems.push(message.text()); });
   page.on('pageerror', (error) => problems.push(error.message));
-  const frames = [];
-  page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => frames.push(Buffer.from(payload).toString('latin1'))));
   await page.goto('/');
-  await expect(page.getByRole('status')).toHaveText('It works: a message went through the relay encrypted and came out right.');
-  expect(problems).toEqual([]);
-  expect(frames.join()).toContain('join');
-  expect(frames.join()).not.toContain('Hello from CipherWire');
+  await page.getByRole('button', { name: 'Start a chat' }).click();
+  await expect(page.getByRole('status')).toContainText('Waiting for the other person');
+  // WebKit remarks that shared memory is off. Nothing here uses it.
+  expect(problems.filter((text) => !text.includes('SharedArrayBuffer'))).toEqual([]);
 });
 
 test('the policy stops scripts written into the page', async ({ page }) => {

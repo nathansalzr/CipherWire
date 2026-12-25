@@ -11,8 +11,71 @@
   <body>
     <main>
       <h1>CipherWire</h1>
-      <p>The relay is running. The chat itself comes next; for now this page tests the connection.</p>
-      <p role="status">Testing…</p>
+      <p id="alert" role="alert" hidden></p>
+      <button id="read" type="button" class="quiet" hidden>I have read this</button>
+
+      <section id="stuck" hidden>
+        <button type="button" class="back">All chats</button>
+      </section>
+
+      <section id="start" hidden>
+        <p>A private chat for two people. Messages are encrypted in your browser, and the server that passes them on can't read them.</p>
+        <button id="new-chat" type="button">Start a chat</button>
+        <div id="saved" hidden>
+          <h2>Your chats</h2>
+          <ul id="rooms"></ul>
+        </div>
+        <button id="forget" type="button" class="quiet">Forget this device</button>
+      </section>
+
+      <section id="join" hidden>
+        <h2>You are invited to a chat</h2>
+        <p>Whoever sent you this link is the other person, unless someone else got hold of it.</p>
+        <button id="join-chat" type="button">Join the chat</button>
+      </section>
+
+      <section id="chat" hidden>
+        <p id="status" role="status"></p>
+        <div id="invite" hidden>
+          <p id="link-label">Invite link</p>
+          <div class="row">
+            <!-- Not an input: Firefox keeps what was in those when the page is loaded again. -->
+            <div id="link" role="textbox" aria-readonly="true" aria-labelledby="link-label" tabindex="0"></div>
+            <button id="copy" type="button">Copy</button>
+          </div>
+          <p>Anyone with this link can try to join, so send it privately and to one person only.</p>
+        </div>
+        <ol id="log" role="log" aria-label="Conversation" tabindex="0"></ol>
+        <form id="write" autocomplete="off">
+          <label for="text">Message</label>
+          <div class="row">
+            <textarea id="text" rows="2" maxlength="4000" autocomplete="off" aria-describedby="problem" enterkeyhint="send"></textarea>
+            <button id="send" disabled>Send</button>
+          </div>
+          <p id="problem" aria-live="assertive" hidden></p>
+        </form>
+        <div class="row">
+          <button id="compare" type="button" class="quiet" hidden>Compare safety numbers</button>
+          <button id="again" type="button" hidden>Connect again</button>
+          <button type="button" class="back quiet">All chats</button>
+          <button id="end" type="button" class="quiet">End this chat</button>
+        </div>
+        <p class="small">Messages are only kept in this tab. Closing or reloading it removes them.</p>
+      </section>
+
+      <p id="limits" class="small">A student security project, not independently audited. For anything where your safety depends on it, use Signal.</p>
     </main>
+
+    <dialog id="numbers" aria-labelledby="numbers-title">
+      <h2 id="numbers-title">Compare safety numbers</h2>
+      <p>Call or meet the other person and read the numbers to each other. Don't do it in this chat: someone in between could change them.</p>
+      <p id="number" role="group" aria-label="Safety number"></p>
+      <p>If every digit is the same, nobody is in between.</p>
+      <div class="row">
+        <button id="not-now" type="button" autofocus>Not now</button>
+        <button id="match" type="button" class="quiet">They match</button>
+        <button id="mismatch" type="button" class="quiet">They do not match: end the chat</button>
+      </div>
+    </dialog>
   </body>
 </html>

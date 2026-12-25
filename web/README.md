@@ -2,7 +2,7 @@
 
 An end-to-end encrypted chat for two people, in the browser. It grew out of the course project in [`e2ee_chat/`](../e2ee_chat), which stays as it was.
 
-**Status:** the encryption core, the browser's memory (identity, contacts, safety numbers) and the relay are built. The page is a connection test for now; the chat comes next.
+**Status:** two people can chat, on one computer, with a plain page. The real look, the 3D scenes, the Attack Lab and an independent security review of the whole app come next. It has not been audited: for anything where your safety depends on it, use Signal.
 
 ## Start it on this computer
 
@@ -13,7 +13,15 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Success: it prints `CipherWire is running at http://localhost:8080`, and that page says "It works". Only this computer can reach it. Ctrl+C stops it. If the port is taken, set `PORT` to another number.
+Success: it prints `CipherWire is running at http://localhost:8080`. Only this computer can reach it. Ctrl+C stops it. If the port is taken, set `PORT` to another number.
+
+To try a chat you need two people, so two separate browser profiles:
+
+1. Open the address, press **Start a chat** and copy the invite link.
+2. Open the link in another browser, or in a private window, and press **Join the chat**. A second tab of the same browser is the same person, and is refused.
+3. Write in both. A message says "Delivered" once the other page has shown it.
+4. Press **Compare safety numbers** in both. The numbers are the same; **They match** makes that side "verified".
+5. For the alarm: close every private window, open a new one and join with the same link. The first window blocks the chat, because the key is a different one.
 
 ## Run the checks
 
@@ -47,8 +55,11 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 | `client/trust/identity.js` | This browser's long-term key: made once, never replaced by accident |
 | `client/trust/contacts.js` | Whose key belongs in each room, and whether it was compared |
 | `client/trust/store.js` | Saving all of that in the browser |
+| `client/chat/conversation.js` | One chat: connecting again, what may be sent and shown, when to raise the alarm |
+| `client/chat/invite.js` | Invite links |
+| `client/chat/view.js`, `client/chat/words.js` | The chat on the page, and every sentence it says about its state |
 | `client/relay-link.js` | The page's side of a connection to the relay |
-| `client/main.js` | The connection test shown for now |
+| `client/main.js` | Which screen to show, and one tab per chat |
 | `relay/relay.js` | Rooms, passing bytes on, and every way a connection can end |
 | `relay/limits.js` | How much the relay puts up with |
 | `relay/addresses.js` | Counts per visitor address, in memory only |
@@ -71,6 +82,15 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 - **Comparing accepts exactly the key on screen.** If another key arrives before the button is pressed, nothing is saved.
 - **Damaged data is an error.** Quietly making a new identity would set off a key alarm for every contact.
 - **One connection, one chat partner.** When one side leaves, the relay ends the other's connection too, and both start again with a new handshake. Nothing meant for the first partner can reach the next one.
+- **The chat's rules don't know the page.** `conversation.js` has no page code, so the tests can run it against a relay that alters, repeats, swaps and drops messages.
+- **"Delivered" is said by the other page, encrypted.** Otherwise a relay could hold back the last message without anyone noticing. A message stays "Sent" until it is confirmed. If nothing comes within 15 seconds, the connection is ended and the message says "May not have been delivered". It is not sent again by itself: it might arrive twice.
+- **A changed key blocks both ways.** Nothing can be sent, and what the other side writes is held back unseen until the numbers are compared.
+- **A stranger can't end the alarm by leaving.** It is saved, and stays until the person has read it or compared numbers.
+- **The numbers on screen never change.** If the key does, the window closes and comparing starts over.
+- **An ended chat can't be opened again in the same browser.** Otherwise ending it and opening the old link would be a quiet way around the key alarm.
+- **The secret leaves the address bar at once,** before anything else happens. It is kept in the browser, so a reload still works.
+- **Opening a link does not join.** Joining takes the second place in the room, and programs that check links in messages open them too.
+- **One tab per chat.** Two tabs would be both sides of the same room. Tabs tell each other when something was saved, so removing everything in one ends the chats in all.
 - **The room id is sent as a message, not in the address.** Addresses end up in logs of proxies and hosts.
 - **Sending never waits.** Data for a slow reader is held up to 64 KB, then that connection is cut. Nobody else slows down. Being cut has its own timer, so a visitor who ignores it is removed all the same.
 - **Everything has a limit from the first byte,** also connections that never ask for anything. One visitor's IPv6 network counts as one address, or the limits would mean nothing.
@@ -80,7 +100,9 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 
 ## What it does not protect against
 
-- Someone who has the room link. They can try to join, which is why people should compare safety numbers.
+- Someone who has the room link. They can join first or sit in between, and only comparing safety numbers shows it.
 - Malware or another person on your unlocked device. Room secrets are saved readable in the browser, so a reload can rejoin.
 - The site itself serving changed code. This is the main difference from an installed app.
+- What your browser keeps by itself: its history may have the link, and it may save text you typed but did not send.
+- Other apps the link was sent through, which still have it.
 - The relay seeing who is connected, when, and roughly how much they send.

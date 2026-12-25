@@ -37,6 +37,13 @@ async function withRawResponder() {
   return { a, send: (await peer.split()).send };
 }
 
+// The inside of a message: these bytes, then padding.
+const block = (...start) => {
+  const bytes = new Uint8Array(256);
+  bytes.set(start);
+  return bytes;
+};
+
 async function connected() {
   const [a, b] = await pair();
   const second = (await b.receive(await a.start())).reply;
@@ -202,13 +209,59 @@ describe('messages', () => {
   });
 });
 
-describe('a person with the link who breaks the rules inside the encryption', () => {
-  const block = (...start) => {
-    const bytes = new Uint8Array(256);
-    bytes.set(start);
-    return bytes;
-  };
+describe('confirmations', () => {
+  test('the sender hears how many of its texts arrived and how many were shown', async () => {
+    const { a, b } = await connected();
+    for (const text of ['one', 'two', 'three']) await b.receive(await a.sendText(text));
+    expect(await a.receive(await b.confirm(0))).toEqual({ event: { type: 'confirmed', arrived: 3, shown: 0 } });
+    expect(await a.receive(await b.confirm(2))).toEqual({ event: { type: 'confirmed', arrived: 3, shown: 2 } });
+    await b.receive(await a.sendText('four'));
+    expect(await a.receive(await b.confirm(2))).toEqual({ event: { type: 'confirmed', arrived: 4, shown: 2 } });
+  });
 
+  test('a confirmation looks like any short text on the wire', async () => {
+    const { a, b } = await connected();
+    const text = await a.sendText('hi');
+    await b.receive(text);
+    expect(await b.confirm(1)).toHaveLength(text.length);
+  });
+
+  test.each([[2], [-1], [0.5], [undefined]])('no more can be confirmed as shown than arrived, not %s', async (count) => {
+    const { a, b } = await connected();
+    await b.receive(await a.sendText('one'));
+    await expect(b.confirm(count)).rejects.toThrow('cannot confirm');
+    expect(b.isOpen).toBe(true);
+  });
+
+  test('a confirmation always has something new to say', async () => {
+    const { a, b } = await connected();
+    await expect(b.confirm(0)).rejects.toThrow('cannot confirm');
+    await b.receive(await a.sendText('one'));
+    await b.confirm(1);
+    await expect(b.confirm(1)).rejects.toThrow('cannot confirm');
+    await expect(b.confirm(0)).rejects.toThrow('cannot confirm');
+  });
+
+  const counts = (arrived, shown) => [2, 0, 8, 0, 0, 0, arrived, 0, 0, 0, shown];
+  test.each([
+    ['more arrived than were sent', [counts(3, 0)]],
+    ['more shown than arrived', [counts(1, 2)]],
+    ['nothing new', [counts(1, 1), counts(1, 1)]],
+    ['fewer arrived than before', [counts(2, 0), counts(1, 1)]],
+    ['fewer shown than before', [counts(1, 1), counts(2, 0)]],
+    ['the wrong size', [[2, 0, 4, 0, 0, 0, 1]]],
+  ])('a confirmation with %s closes the channel', async (_label, messages) => {
+    const { a, send } = await withRawResponder();
+    await a.receive(await send.encrypt(block(0, 0, 0)));
+    await a.sendText('one');
+    await a.sendText('two');
+    for (const bytes of messages.slice(0, -1)) await a.receive(await send.encrypt(block(...bytes)));
+    await expect(a.receive(await send.encrypt(block(...messages.at(-1))))).rejects.toThrow('malformed message');
+    expect(a.isOpen).toBe(false);
+  });
+});
+
+describe('a person with the link who breaks the rules inside the encryption', () => {
   test('text before the confirmation is refused', async () => {
     const { a, send } = await withRawResponder();
     await expect(a.receive(await send.encrypt(block(1, 0, 2, 104, 105)))).rejects.toThrow('malformed message');

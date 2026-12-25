@@ -8,6 +8,7 @@ import { Handshake } from './noise.js';
 
 const CONFIRM = 0; // the responder's first message: proves to the initiator it knows the secret
 const TEXT = 1;
+const CONFIRMED = 2; // two 32-bit numbers: how many texts have arrived here, and how many were shown
 const HEADER_BYTES = 3; // the kind, then the length of the content as a 16-bit number
 const BLOCK_BYTES = 256; // sizes on the wire only come in these steps
 const EMPTY = new Uint8Array();
@@ -36,6 +37,9 @@ export class Channel {
   #session = null;
   #state = 'handshake'; // then 'open', and 'closed' for good
   #queue = Promise.resolve();
+  // Texts in this channel, and what the reader has last confirmed about them.
+  #sent = { texts: 0, arrived: 0, shown: 0 };
+  #received = { texts: 0, arrived: 0, shown: 0 };
 
   static async create({ x25519, initiator, identity, room }) {
     const channel = new Channel();
@@ -68,7 +72,8 @@ export class Channel {
     this.#handshake = this.#session = null;
   }
 
-  // -> { reply?: bytes to send back, event?: { type: 'open', peerKey } or { type: 'text', text } }
+  // -> { reply?: bytes to send back, event?: one of these }
+  //    { type: 'open', peerKey }, { type: 'text', text }, { type: 'confirmed', arrived, shown }
   receive(frame) {
     const run = this.#queue.then(async () => {
       if (this.#state === 'closed') throw new Error('channel is closed');
@@ -94,7 +99,23 @@ export class Channel {
     // An unpaired half of an emoji can't be sent as it is, and would arrive as something else.
     if (typeof text !== 'string' || !text.isWellFormed()) throw new Error('message must be text');
     if (text.length > MAX_TEXT_CHARS) throw new Error('message is too long');
+    this.#sent.texts += 1;
     return this.#session.send.encrypt(pack(TEXT, utf8(text)));
+  }
+
+  // Tells the other side how many of its texts have arrived, and that the first `shown` were
+  // shown. Without this, a relay could hold back the last text and its sender would never know.
+  async confirm(shown) {
+    if (!this.isOpen) throw new Error('channel is not open');
+    const { texts: arrived, ...before } = this.#received;
+    const news = arrived > before.arrived || shown > before.shown;
+    if (!Number.isInteger(shown) || shown < before.shown || shown > arrived || !news) throw new Error('cannot confirm that');
+    Object.assign(this.#received, { arrived, shown });
+    const content = new Uint8Array(8);
+    const view = new DataView(content.buffer);
+    view.setUint32(0, arrived);
+    view.setUint32(4, shown);
+    return this.#session.send.encrypt(pack(CONFIRMED, content));
   }
 
   async #readHandshake(frame) {
@@ -133,9 +154,22 @@ export class Channel {
       if (kind !== CONFIRM) throw new Error('malformed message');
       return { event: this.#openEvent() };
     }
+    if (kind === CONFIRMED) return { event: { type: 'confirmed', ...this.#readConfirmed(content) } };
     if (kind !== TEXT) throw new Error('malformed message');
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(content);
     if (text.length > MAX_TEXT_CHARS) throw new Error('malformed message');
+    this.#received.texts += 1;
     return { event: { type: 'text', text } };
+  }
+
+  #readConfirmed(content) {
+    if (content.length !== 8) throw new Error('malformed message');
+    const view = new DataView(content.buffer);
+    const [arrived, shown] = [view.getUint32(0), view.getUint32(4)];
+    const before = this.#sent;
+    const possible = shown <= arrived && arrived <= before.texts && arrived >= before.arrived && shown >= before.shown;
+    if (!possible || (arrived === before.arrived && shown === before.shown)) throw new Error('malformed message');
+    Object.assign(this.#sent, { arrived, shown });
+    return { arrived, shown };
   }
 }

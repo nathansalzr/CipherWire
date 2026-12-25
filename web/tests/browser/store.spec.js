@@ -44,3 +44,21 @@ test('an open tab does not hold up a newer version of the app', async ({ page, c
   const calls = () => [store.count('rooms'), store.get('rooms', 'a'), store.change(['rooms'], () => {})];
   expect(await page.evaluate(`Promise.allSettled((${calls})()).then((all) => all.map(({ status }) => status))`)).toEqual(Array(3).fill('rejected'));
 });
+
+test('other tabs hear of a change at once, this one does not, and reading is no change', async ({ page, context }) => {
+  const other = await open(await context.newPage());
+  for (const tab of [page, other]) {
+    await tab.evaluate(() => {
+      window.heard = 0;
+      store.onOtherTab(() => { window.heard += 1; });
+    });
+  }
+  await page.evaluate(() => store.change(['rooms'], (tx) => tx.get('rooms', 'a')));
+  await page.evaluate(() => store.change(['rooms'], async (tx) => {
+    await tx.put('rooms', 'a', 1);
+    throw new Error('stop');
+  }).catch(() => {}));
+  await page.evaluate(() => store.change(['rooms'], (tx) => tx.put('rooms', 'a', 1)));
+  await expect.poll(() => other.evaluate(() => window.heard)).toBe(1);
+  expect(await page.evaluate(() => window.heard)).toBe(0);
+});

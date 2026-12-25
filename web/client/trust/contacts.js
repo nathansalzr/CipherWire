@@ -8,16 +8,34 @@ import { requireBytes, sameBytes } from '../crypto/bytes.js';
 import { deriveRoom } from '../crypto/room.js';
 import { KEY_BYTES } from '../crypto/x25519.js';
 
+// The room, or the identity it was used with, is no longer in this browser.
+export class RoomGone extends Error {}
+// Another key has taken the place of the one that was on screen.
+export class KeyChanged extends Error {}
+
 function requireKeys({ peerKey, ownKey }) {
   requireBytes(peerKey, KEY_BYTES, 'public key');
   requireBytes(ownKey, KEY_BYTES, 'own key');
 }
 
 async function requireRoom(tx, roomId) {
-  const room = await tx.get('rooms', roomId);
-  if (!room) throw new Error('unknown room');
+  return requireUsable(await tx.get('rooms', roomId));
+}
+
+function requireUsable(room) {
+  if (!room) throw new RoomGone('unknown room');
+  if (room.ended) throw new RoomGone('this chat was ended');
   return room;
 }
+
+function trustIn(room, ownKey) {
+  if (!room.latest) return 'nobody';
+  if (!sameBytes(room.expected, room.latest)) return 'changed';
+  return room.verifiedAs && ownKey && sameBytes(room.verifiedAs, ownKey) ? 'verified' : 'unverified';
+}
+
+// A stranger the person has dealt with is gone: then it is about the one who belongs here.
+const listedTrust = (room, ownKey) => trustIn(room.stranger ? room : { ...room, latest: room.expected }, ownKey);
 
 export class Contacts {
   #store;
@@ -31,20 +49,50 @@ export class Contacts {
     const kept = secret.slice(); // before anything is waited for: the caller may wipe theirs
     const room = await deriveRoom(kept);
     await this.#store.change(['rooms'], async (tx) => {
-      if (await tx.get('rooms', room.id)) return;
+      const saved = await tx.get('rooms', room.id);
+      if (saved) return void requireUsable(saved);
       // expected: the key that belongs here. latest: the one seen last. verifiedAs: our own
-      // public key when `expected` was compared, or null.
-      await tx.put('rooms', room.id, { secret: kept, expected: null, latest: null, verifiedAs: null });
+      // public key when `expected` was compared, or null. stranger: another key was here, and
+      // the person has not dealt with that yet.
+      await tx.put('rooms', room.id, { secret: kept, startedAt: Date.now(), expected: null, latest: null, verifiedAs: null, stranger: false });
     });
     return room;
   }
 
   async openRoom(roomId) {
-    const saved = await this.#store.get('rooms', roomId);
-    if (!saved) throw new Error('unknown room');
+    const saved = requireUsable(await this.#store.get('rooms', roomId));
     const room = await deriveRoom(saved.secret);
     if (room.id !== roomId) throw new Error('the saved room is damaged');
     return room;
+  }
+
+  // unusedSecret is for the invite link: only there while nobody has used it. known: someone
+  // has been here. stranger: see saveRoom.
+  async about(roomId) {
+    const room = requireUsable(await this.#store.get('rooms', roomId));
+    return { unusedSecret: room.expected ? null : room.secret, known: Boolean(room.expected), stranger: room.stranger };
+  }
+
+  // -> [{ id, startedAt, trust, stranger }], newest first. trust is as below, or 'nobody' so far.
+  async list() {
+    const own = await this.#store.get('identity', 'me');
+    const rooms = (await this.#store.entries('rooms')).filter(([, room]) => !room.ended);
+    return rooms
+      .map(([id, room]) => ({ id, startedAt: room.startedAt, trust: listedTrust(room, own?.publicKey), stranger: room.stranger }))
+      .sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  // For good: what stays is a mark without the secret, so that opening the old link again
+  // can't quietly start over with whoever is there now.
+  async endRoom(roomId) {
+    await this.#store.change(['rooms'], (tx) => tx.put('rooms', roomId, { ended: true }));
+  }
+
+  // Fails if a running chat may not go on, because another tab ended or forgot it.
+  async check(roomId, ownKey) {
+    requireUsable(await this.#store.get('rooms', roomId));
+    const own = await this.#store.get('identity', 'me');
+    if (!own || !sameBytes(own.publicKey, ownKey)) throw new RoomGone('your own identity changed');
   }
 
   // Call with the key a channel opened with, and our own. -> 'unverified', 'verified', or
@@ -53,10 +101,13 @@ export class Contacts {
     requireKeys({ peerKey, ownKey });
     return this.#store.change(['rooms'], async (tx) => {
       const room = await requireRoom(tx, roomId);
-      const expected = room.expected ?? peerKey;
-      await tx.put('rooms', roomId, { ...room, expected, latest: peerKey });
-      if (!sameBytes(expected, peerKey)) return 'changed';
-      return room.verifiedAs && sameBytes(room.verifiedAs, ownKey) ? 'verified' : 'unverified';
+      const met = { ...room, expected: room.expected ?? peerKey, latest: peerKey };
+      const trust = trustIn(met, ownKey);
+      // Saved, so that a stranger can't end the alarm by leaving again.
+      met.stranger ||= trust === 'changed';
+      // Saving tells the other tabs to look again, so only when there is something new.
+      if (!room.latest || !sameBytes(room.latest, peerKey) || met.stranger !== room.stranger) await tx.put('rooms', roomId, met);
+      return trust;
     });
   }
 
@@ -67,10 +118,17 @@ export class Contacts {
     requireKeys({ peerKey, ownKey });
     await this.#store.change(['rooms', 'identity'], async (tx) => {
       const room = await requireRoom(tx, roomId);
-      if (!room.latest || !sameBytes(room.latest, peerKey)) throw new Error('the key changed since it was shown');
+      if (!room.latest || !sameBytes(room.latest, peerKey)) throw new KeyChanged('the key changed since it was shown');
       const own = await tx.get('identity', 'me');
-      if (!own || !sameBytes(own.publicKey, ownKey)) throw new Error('your own identity changed since the number was shown');
-      await tx.put('rooms', roomId, { ...room, expected: peerKey, verifiedAs: ownKey });
+      if (!own || !sameBytes(own.publicKey, ownKey)) throw new KeyChanged('your own identity changed since the number was shown');
+      await tx.put('rooms', roomId, { ...room, expected: peerKey, verifiedAs: ownKey, stranger: false });
+    });
+  }
+
+  // The person has read that a stranger was here.
+  async dismissStranger(roomId) {
+    await this.#store.change(['rooms'], async (tx) => {
+      await tx.put('rooms', roomId, { ...(await requireRoom(tx, roomId)), stranger: false });
     });
   }
 }

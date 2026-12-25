@@ -2,7 +2,15 @@
 // shared/relay-messages.js. When it closes, the way on is a new link and a new channel.
 import { MAX_FRAME_BYTES } from '../shared/limits.js';
 
-export function openLink(roomId, { onPaired, onFrame, onClose, onWaiting = () => {} }) {
+function readNotice(data) {
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
+}
+
+export function openLink(roomId, { onPaired, onFrame, onClose, onWaiting }) {
   const address = new URL('/ws', location.href);
   address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = new WebSocket(address);
@@ -10,8 +18,11 @@ export function openLink(roomId, { onPaired, onFrame, onClose, onWaiting = () =>
   socket.onopen = () => socket.send(JSON.stringify({ join: roomId }));
   socket.onmessage = ({ data }) => {
     if (typeof data !== 'string') return onFrame(new Uint8Array(data));
-    const notice = JSON.parse(data);
-    return notice.type === 'paired' ? onPaired(notice.initiator) : onWaiting();
+    const notice = readNotice(data);
+    if (notice?.type === 'waiting') return onWaiting();
+    if (notice?.type === 'paired') return onPaired(notice.initiator === true);
+    // Not our relay's language. As good as broken bytes from the other side.
+    return onFrame(new Uint8Array());
   };
   socket.onclose = ({ code }) => onClose(code);
   return {
