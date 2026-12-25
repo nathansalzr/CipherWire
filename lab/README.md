@@ -78,7 +78,7 @@ browser ── login ──> web layer (one port) ── checked commands ──
 - **After Alice and Bob connect, the course code stops listening.** Nothing else can join, not even a program on the same computer.
 - **There is no way to a real chat.** The lab has no setting, field or code for one. As a second lock, a fence in the child process refuses ordinary Python calls that connect anywhere but its own two ports, change files outside its own folder or start programs. A test runs changed course code that tries to reach another port on the same computer.
 - **Every run is a new process and a new folder.** A hung or crashed run can't damage the next one. A watchdog ends runs that stop answering, and every run ends after 10 minutes. Keys and logs are deleted at the next mode, reset or normal stop.
-- **It has an address of its own.** Browsers send the cookies of `localhost` to every port there, so another local program could read the admin's. The name `attack-lab.localhost` keeps them apart.
+- **It has an address of its own.** Browsers send the cookies of `localhost` to every port there, so another local program could read the admin's. The name `attack-lab.localhost` prevents that in normal use. It does not stop a hostile program on this computer that lures the admin's browser to that name on its own port.
 - **What the wire shows is not trusted.** Control characters are removed, and the page shows it as text, never as HTML. It never reaches the service's own log.
 - **Closed unless listed.** Only the login page and its style are open. A new page is closed until someone adds it to that short list, and a test checks every route.
 - **Slow for guessers.** Five login attempts per address, then one a minute, plus a limit for everyone together. Wrong name and wrong password give the same answer in the same time.
@@ -89,7 +89,7 @@ browser ── login ──> web layer (one port) ── checked commands ──
 - The fence around the course code catches ordinary Python calls. It is not a sandbox: code written to break out could. If this is ever hosted, its own container is the real wall.
 - Someone who keeps guessing from the admin's own address, or many people together, can keep the admin waiting. That was chosen over allowing unlimited guesses. A session that is already open is not affected.
 - If another program holds a file of an old run, that folder is removed at a later change instead.
-- Requests so broken that the web library refuses them itself get its plain error page, which names the library and lacks the security headers.
+- Requests so broken that the web library refuses them itself get its plain error page, which names the library, quotes a part of the request as plain text and lacks the security headers.
 - macOS has no memory limit for the lab. Windows limits the lab and its run together to 512 MB, Linux each process.
 - If the service is killed instead of stopped, the last run's folder (`attack-lab-...`, made-up keys only) stays in the temporary folder.
 - The web layer has no limit on open connections. On one computer that is fine. When hosting, the proxy in front has to do that.

@@ -34,6 +34,7 @@ FORBIDDEN = (
     "os.fork",
     "os.forkpty",
     "os.startfile",
+    "sqlite3.connect",
     "socket.sendto",
     "socket.sendmsg",
     "socket.gethostbyname",

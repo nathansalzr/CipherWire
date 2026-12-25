@@ -117,6 +117,7 @@ class Lab:
         self.mode: str | None = None
         self.status = "idle"  # idle, starting, running, stopping, ended
         self.why = ""  # why it ended: time, hung, crashed
+        self.alarm = False  # did this run raise the alarm? Kept apart: old events are dropped
         self._events: deque[tuple[int, dict]] = deque(maxlen=MOST_EVENTS)
         self._last = 0
 
@@ -133,7 +134,13 @@ class Lab:
 
     @property
     def state(self) -> dict:
-        return {"run": self.run, "mode": self.mode, "status": self.status, "why": self.why}
+        return {
+            "run": self.run,
+            "mode": self.mode,
+            "status": self.status,
+            "why": self.why,
+            "alarm": self.alarm,
+        }
 
     def events_after(self, last: int) -> tuple[int, list[dict]]:
         return self._last, [event for number, event in self._events if number > last]
@@ -159,6 +166,7 @@ class Lab:
             self.run += 1
             self.mode = mode
             self._events.clear()
+            self.alarm = False
             self._ready.clear()
             self._set("starting")
             try:
@@ -186,6 +194,7 @@ class Lab:
             self.run += 1
             self.mode = None
             self._events.clear()
+            self.alarm = False
             self._set("idle")
 
     async def say(self, who: str, text: str) -> None:
@@ -233,7 +242,9 @@ class Lab:
                 message = json.loads(line)
                 if "event" in message:
                     self._last += 1
-                    self._events.append((self._last, check_event(message["event"])))
+                    event = check_event(message["event"])
+                    self.alarm = self.alarm or event["kind"] == "alarm"
+                    self._events.append((self._last, event))
                     self._tell()
                 elif "pong" in message:
                     self._heard_at = time.monotonic()
@@ -281,7 +292,8 @@ class Lab:
     async def _end(self) -> None:
         """Leave nothing of the last run: no process, port, thread or file."""
         # First of all, so that no command or script gets in while this one ends.
-        self._set("stopping")
+        if self._process is not None:
+            self._set("stopping")
         tasks = [*self._tasks, *([self._script] if self._script else [])]
         for task in tasks:
             task.cancel()

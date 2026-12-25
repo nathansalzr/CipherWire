@@ -62,14 +62,13 @@ function show(event) {
 }
 
 let state = { status: 'idle', mode: null };
-let alarm = false; // an alarm was really reported in this run
 let elsewhere = false; // the lab is open in another tab
 
 function draw() {
   const [title, lesson] = MODES[state.mode] ?? ['Pick a mode', 'Each one starts a fresh call between Alice and Bob and plays four messages. The middle column is what the attacker sees.'];
   $('title').textContent = title;
   $('lesson').textContent = lesson;
-  const status = { idle: '', starting: 'Connecting Alice and Bob…', stopping: 'Ending the last run…', running: alarm ? 'The alarm went off. The chat is blocked.' : 'The line is open.', ended: ENDED[state.why] ?? 'This run has ended.' };
+  const status = { idle: '', starting: 'Connecting Alice and Bob…', stopping: 'Ending the last run…', running: state.alarm ? 'The alarm went off. The chat is blocked.' : 'The line is open.', ended: ENDED[state.why] ?? 'This run has ended.' };
   $('status').textContent = status[state.status];
   for (const button of document.querySelectorAll('[data-mode]')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
@@ -78,7 +77,7 @@ function draw() {
   for (const control of document.querySelectorAll('.lines input, .lines button, #script')) control.disabled = !running;
   for (const button of document.querySelectorAll('[data-mode], #reset')) button.disabled = elsewhere;
   $('empty').hidden = $('log').childElementCount > 0;
-  $('call').dataset.line = !running ? 'none' : alarm ? 'out' : 'whole';
+  $('call').dataset.line = !running ? 'none' : state.alarm ? 'out' : 'whole';
 }
 
 function take({ state: next, fresh, events = [], over }) {
@@ -95,11 +94,7 @@ function take({ state: next, fresh, events = [], over }) {
   state = next;
   const [log, scroll] = [$('log'), $('scroll')];
   const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
-  if (fresh) {
-    log.replaceChildren();
-    alarm = false;
-  }
-  alarm ||= events.some((event) => event.kind === 'alarm');
+  if (fresh) log.replaceChildren();
   events.forEach(show);
   while (log.childElementCount > 500) log.firstElementChild.remove();
   draw();

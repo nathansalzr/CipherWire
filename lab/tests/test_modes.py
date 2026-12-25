@@ -16,6 +16,7 @@ async def play(visitor, mode, enough):
         await stream.until(lambda s: s.state["status"] == "running")
         await stream.until(lambda s: enough(s.events))
         assert stream.state["mode"] == mode
+        assert stream.state["alarm"] == (mode == "swap-checked")
         return stream.events
 
 

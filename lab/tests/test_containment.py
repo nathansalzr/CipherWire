@@ -424,6 +424,24 @@ def test_events_carry_only_known_fields():
     assert event == {"at": "wire", "kind": "read", "text": "5"}
 
 
+async def test_the_alarm_is_remembered_when_its_event_is_gone(tmp_path):
+    child = tmp_path / "child.py"
+    child.write_text(
+        "import json, time\nfor kind in ['alarm'] + ['blocked'] * 600:\n"
+        "  print(json.dumps({'event': {'at': 'bob', 'kind': kind}}))\n"
+        "print('{\"ready\": true}', flush=True)\ntime.sleep(60)"
+    )
+    lab = Lab(Limits(), child=child)
+    try:
+        await ready(lab)
+        assert "alarm" not in {event["kind"] for event in lab.events_after(0)[1]}
+        assert lab.state["alarm"]
+        await lab.reset()
+        assert not lab.state["alarm"]
+    finally:
+        await lab.close()
+
+
 async def test_only_the_last_500_events_are_kept(tmp_path):
     child = tmp_path / "child.py"
     child.write_text(
@@ -555,6 +573,7 @@ def in_the_fence(code: str, tmp_path) -> str:
         "os.replace('../there.txt', 'mine.txt')",
         "os.link('../there.txt', 'mine.txt')",
         "os.chmod('../there.txt', 0o777)",
+        "import sqlite3; sqlite3.connect('../outside.txt')",
         "import _overlapped",
         "import ctypes",
         "import _winapi; _winapi.CreateProcess(None, 'x', None, None, 0, 0, None, None, None)",
