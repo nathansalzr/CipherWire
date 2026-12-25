@@ -10,6 +10,8 @@ Every stage runs from the same code behind a `--mode` flag, so you can compare t
 
 It began as a CECS 378 team project called **E2EE Chat**, which is why the Python package is named `e2ee_chat`.
 
+**New: a [browser version](#the-browser-version).** Two people open a link and chat, encrypted in the browser. It adds what the course version lacks: forward secrecy, replay protection, and a handshake that a key-swapping relay can't complete.
+
 > **The attacker is a feature.** [`e2ee_chat/mitm.py`](e2ee_chat/mitm.py) is a deliberate teaching tool. It speaks only this app's protocol, and clients have to be pointed at it on purpose. See [Ethics](#ethics).
 
 ## The security story
@@ -124,7 +126,50 @@ python -m e2ee_chat.client --port 6060 --mode plain --user bob --peer alice
 
 There is also a local browser window for each participant: `python -m e2ee_chat.webclient --user alice --peer bob --web-port 8001`. The [demo guide](docs/demo-guide.md) covers every stage step by step.
 
+## The browser version
+
+A later project of its own, in [`web/`](web): an end-to-end encrypted chat for two people. The people chatting need only a browser. It isn't hosted anywhere yet, so to try it you run it yourself. It is written in JavaScript, and the server is a small Node relay that passes on frames it can't read.
+
+```mermaid
+flowchart LR
+    A["Browser A<br/>keys and messages"] <-- "encrypted frames" --> R["Relay<br/>sees a room id, addresses,<br/>sizes and times"]
+    R <-- "encrypted frames" --> B["Browser B<br/>keys and messages"]
+```
+
+What it adds to the course version:
+
+| The course version | The browser version |
+|---|---|
+| A relay can swap keys at first contact, and only comparing fingerprints shows it | The invite link holds a secret that the relay never gets. Without it, swapped keys can't complete the handshake |
+| Long-lived keys: no forward secrecy | New temporary keys for every connection |
+| No replay protection | Messages are counted, so a repeated, missing or reordered one ends the connection |
+| Two fingerprints to compare | One 60-digit safety number, the same on both sides |
+
+- **The handshake is a published one,** `Noise_XXpsk3_25519_AESGCM_SHA256`, tested byte for byte against a vector from another implementation.
+- **A changed key blocks the chat.** The side that notices can't send, and doesn't see new messages, until that person confirms the numbers match.
+- **No accounts, and no database on the server.** Messages are only in the two open pages.
+
+**Run it on your own computer.** You need [Node](https://nodejs.org) 24 or newer. From the repository's folder:
+
+```bash
+cd web
+npm ci --ignore-scripts
+npm start
+```
+
+It prints `CipherWire is running at http://localhost:8080`. Press **Start a chat**, copy the invite link, open it in a private window or another browser, and press **Join the chat** there. Only your own computer can reach it, and Ctrl+C stops it. If port 8080 is taken, set `PORT` to another number.
+
+**Its limits:** anyone with the link can try to join, so compare the safety numbers on a call. You also have to trust the site that serves the page. It has not been independently audited: if your safety depends on a private chat, use [Signal](https://signal.org).
+
+| Read more | What's in it |
+|---|---|
+| [Protocol](docs/protocol-v2.md) | Room links, handshake, messages, safety numbers and key changes, precise enough to check against the code |
+| [Threat model](docs/threat-model.md) | What it protects, from whom, what the server sees, and where it ends |
+| [Developer notes](web/README.md) | Trying a chat, running the checks, and the reasons behind each decision |
+
 ## Testing
+
+For the course version:
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -139,9 +184,15 @@ pytest
 - Ruff's lint rules include the bandit security checks.
 - GitHub Actions runs everything on Ubuntu and Windows for each pull request, and on macOS as well for pushes to `main`.
 
+For the browser version, in `web/`: `npm run lint`, `npm test` and `npm run test:browser`.
+
+- More than 300 unit tests cover the handshake, the relay's limits, and a hostile relay that alters, repeats, holds back and swaps things.
+- Browser tests hold whole chats in Chromium, Firefox and WebKit, the engine behind Safari. They need a one-time download, described in the [developer notes](web/README.md#run-the-checks).
+- GitHub Actions runs all of this on Ubuntu for each pull request and for pushes to `main`.
+
 ## Limitations
 
-CipherWire is a teaching project. It has not been independently audited, so don't use it for real secrets.
+CipherWire is a teaching project. It has not been independently audited, so don't use it for real secrets. These are the limits of the course version. The browser version's are in its [threat model](docs/threat-model.md#the-honest-limits).
 
 - **No forward secrecy.** Keys are long-lived, so a stolen private key exposes recorded past messages.
 - **No replay protection.** Messages carry no counter, so a repeated message isn't detected.
@@ -171,14 +222,16 @@ e2ee_chat/
   crypto_utils.py   key agreement, key derivation, encryption, fingerprints, pins
   mitm.py           attacker proxy: log, tamper, swap-keys
   webclient.py      local browser view
-tests/              pytest suite
-docs/               specification, threat model and guides
+tests/              pytest suite for e2ee_chat/
+web/                the browser version: page, relay and their tests
+docs/               specifications, threat models and guides
 ```
 
 | Document | What's in it |
 |---|---|
-| [Protocol](docs/protocol.md) | Wire format, handshake and message types |
-| [Security story](docs/security-story.md) | Threat model and what each stage proves |
+| [Protocol](docs/protocol.md) | Wire format, handshake and message types of the course version |
+| [Security story](docs/security-story.md) | Threat model of the course version, and what each stage proves |
+| [Browser protocol](docs/protocol-v2.md) and [threat model](docs/threat-model.md) | The same for the browser version |
 | [Demo guide](docs/demo-guide.md) | Every command, what you should see, and real-world parallels |
 | [Two-machine setup](docs/two-machine-setup.md) | Chatting between two laptops |
 | [Development log](docs/development-log.md) | What was built, what broke and how it was fixed |
@@ -186,7 +239,7 @@ docs/               specification, threat model and guides
 
 ## Team
 
-Built by four students for CECS 378 at California State University, Long Beach, Fall 2026.
+The course version was built by four students for CECS 378 at California State University, Long Beach, Fall 2026. The browser version grew out of it and is a later project of its own.
 
 - **Nathan Salazar** ([@nathansalzr](https://github.com/nathansalzr)): project manager; relay, client, protocol, cryptography, key pinning, web view, tests and CI
 - **Vishank Chauhan** ([@vishank19504](https://github.com/vishank19504)): first version of the interception proxy, and the first interception run and evidence
