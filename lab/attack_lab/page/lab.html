@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="csrf" content="{csrf}" />
+    <title>CipherWire Attack Lab</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/lab.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Attack Lab</h1>
+        <p class="small">The course project, with someone on the line. Alice and Bob are made up, and nothing here is connected to a real chat.</p>
+      </div>
+      <button id="logout" type="button" class="plain">Log out</button>
+    </header>
+    <noscript><p class="problem">The lab needs JavaScript.</p></noscript>
+
+    <main>
+      <div id="modes" role="group" aria-label="What the attacker does">
+        <button type="button" class="plain" data-mode="plain" aria-pressed="false">Plain</button>
+        <button type="button" class="plain" data-mode="encrypted" aria-pressed="false">Encrypted</button>
+        <button type="button" class="plain" data-mode="tamper" aria-pressed="false">Tamper</button>
+        <button type="button" class="plain" data-mode="swap" aria-pressed="false">Key swap, unchecked</button>
+        <button type="button" class="plain" data-mode="swap-checked" aria-pressed="false">Key swap, checked</button>
+      </div>
+
+      <div id="about">
+        <div>
+          <h2 id="title">Pick a mode</h2>
+          <p id="lesson">Each one starts a fresh call between Alice and Bob and plays four messages. The middle column is what the attacker sees.</p>
+          <p id="status" role="status"></p>
+          <p id="problem" class="problem" role="alert"></p>
+        </div>
+        <div class="row">
+          <button id="script" type="button" class="plain" disabled>Play the messages again</button>
+          <button id="reset" type="button" class="plain">Reset</button>
+        </div>
+      </div>
+
+      <section id="call" aria-label="The call">
+        <div class="heads">
+          <h2>Alice</h2>
+          <h2>The wire</h2>
+          <h2>Bob</h2>
+          <svg viewBox="0 0 900 84" preserveAspectRatio="none" aria-hidden="true">
+            <g class="cord whole">
+              <path class="cord-edge" d="M150 26C260 92 340 92 450 40C560 92 640 92 750 26" />
+              <path class="cord-body" d="M150 26C260 92 340 92 450 40C560 92 640 92 750 26" />
+            </g>
+            <g class="cord out">
+              <path class="cord-edge" d="M150 26C200 70 260 78 330 76M750 26C700 70 640 78 570 76" />
+              <path class="cord-body" d="M150 26C200 70 260 78 330 76M750 26C700 70 640 78 570 76" />
+            </g>
+          </svg>
+        </div>
+        <div id="scroll" role="log" aria-label="Messages and what the attacker sees" tabindex="0">
+          <ol id="log"></ol>
+        </div>
+        <p id="empty">Nothing on the line yet.</p>
+        <div class="lines">
+          <form data-who="alice">
+            <label for="alice">Write as Alice</label>
+            <input id="alice" maxlength="500" autocomplete="off" disabled />
+            <button disabled>Send</button>
+          </form>
+          <form data-who="bob">
+            <label for="bob">Write as Bob</label>
+            <input id="bob" maxlength="500" autocomplete="off" disabled />
+            <button disabled>Send</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

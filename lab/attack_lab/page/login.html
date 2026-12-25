@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Log in to the Attack Lab</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="login">
+      <h1>Attack Lab</h1>
+      <p>For the admin only.</p>
+      <form method="post" action="/login">
+        <p class="problem" role="alert">{message}</p>
+        <input type="hidden" name="token" value="{token}" />
+        <label for="user">Name</label>
+        <input id="user" name="user" autocomplete="username" maxlength="64" required autofocus />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required />
+        <button>Log in</button>
+      </form>
+    </main>
+  </body>
+</html>
