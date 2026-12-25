@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,9 @@ LAB = Path(__file__).resolve().parent.parent
         {"PUBLIC_ORIGIN": "lab.example"},
         {"TRUST_PROXY": "yes"},
         {"HOST": "0.0.0.0"},
+        {"PUBLIC_ORIGIN": "http://lab.example", "TRUST_PROXY": "1"},
+        {"PUBLIC_ORIGIN": "https://lab.example"},
+        {"PUBLIC_ORIGIN": "https://localhost.example"},
         {"HOST": "0.0.0.0", "PUBLIC_ORIGIN": "http://lab.example", "TRUST_PROXY": "1"},
         {"HOST": "0.0.0.0", "PUBLIC_ORIGIN": "https://lab.example"},
     ],
@@ -66,6 +70,40 @@ def test_the_real_program_stops_without_credentials(missing):
     assert result.returncode == 1
     assert missing.encode() in result.stderr
     assert HASH.encode() not in result.stdout + result.stderr
+
+
+def run_program(code_or_module, cwd=LAB):
+    return subprocess.run(
+        [sys.executable, *code_or_module], cwd=cwd, env=os.environ | ENV | {"PORT": "8094"},
+        capture_output=True, text=True, timeout=30,
+    )  # fmt: skip
+
+
+def test_the_real_program_refuses_changed_course_code(tmp_path):
+    for part in ("attack_lab", "course"):
+        shutil.copytree(LAB / part, tmp_path / part)
+    with (tmp_path / "course" / "e2ee_chat" / "server.py").open("a") as file:
+        file.write("#")
+    result = run_program(["-m", "attack_lab"], tmp_path)
+    assert result.returncode == 1
+    assert "pinned version" in result.stderr
+
+
+def test_the_real_program_limits_its_memory():
+    if sys.platform == "darwin":
+        pytest.skip("macOS has no such limit")
+    code = """
+import attack_lab.__main__ as program
+async def serve(settings):
+    try:
+        bytearray(600 * 2**20)
+        print("no limit")
+    except MemoryError:
+        print("refused")
+program.serve = serve
+program.main()
+"""
+    assert run_program(["-c", code]).stdout.split() == ["refused"]
 
 
 def test_password_hash():

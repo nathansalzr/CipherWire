@@ -106,8 +106,9 @@ header button { flex: none; }
 [data-line="whole"] .whole, [data-line="out"] .out { opacity: 1; }
 
 /* One row for each event, so time runs down over all three columns. */
-#log { position: relative; max-height: 60vh; min-height: 8rem; margin: 0; padding: 0.3rem 0 1rem; overflow-y: auto; align-content: start; row-gap: 0.5rem; list-style: none; scrollbar-width: thin; scrollbar-color: var(--brass-dark) transparent; }
-#log:has(+ #empty:not([hidden])) { display: none; }
+#scroll { max-height: 60vh; min-height: 8rem; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--brass-dark) transparent; }
+#log { margin: 0; padding: 0.3rem 0 1rem; row-gap: 0.5rem; list-style: none; }
+#scroll:has(+ #empty:not([hidden])) { display: none; }
 #empty { min-height: 8rem; padding-top: 2rem; text-align: center; max-width: none; color: var(--on-panel-soft); }
 #log li { position: relative; min-width: 0; padding: 0.55rem 0.8rem; border-radius: 3px; background: var(--panel); border-left: 4px solid transparent; }
 #log .alice { grid-column: 1; }
@@ -133,7 +134,7 @@ header button { flex: none; }
 @media (min-width: 48.01rem) and (min-height: 42rem) {
   body:has(#call) { display: flex; flex-direction: column; height: 100dvh; }
   body > main:not(.login), #call { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  #log, #empty { flex: 1; max-height: none; }
+  #scroll, #empty { flex: 1; max-height: none; }
 }
 
 @media (max-width: 48rem) {

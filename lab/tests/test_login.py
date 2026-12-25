@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from attack_lab import login
+from attack_lab import login, web
 from attack_lab.login import LoginGate, Sessions, address_group
 from attack_lab.web import SESSION_COOKIE
 
@@ -121,6 +121,59 @@ def test_login_limits_per_address_and_overall(monkeypatch):
     assert len(gate._addresses) == 10
 
 
+async def test_a_wrong_name_takes_the_same_work_as_a_wrong_password():
+    """Otherwise the time would tell whether a name exists."""
+    checked = []
+
+    class Password:
+        def matches(self, password):
+            checked.append(password)
+            return True
+
+    gate = LoginGate("right", Password())
+    assert not await gate.check("wrong", "a")
+    assert await gate.check("right", "b")
+    assert checked == ["a", "b"]
+
+
+async def test_bad_login_requests_leave_no_trace_in_the_log(caplog, monkeypatch):
+    monkeypatch.setattr(web, "BODY_SECONDS", 0.2)
+    form = "application/x-www-form-urlencoded"
+    async with running_lab() as visitor:
+        strange = {"Content-Type": form + "; charset=nope"}
+        assert (await visitor.ask("POST", "/login", data="a=b", headers=strange)).status == 400
+
+        async def stalled():
+            yield b"user="
+            await asyncio.sleep(1)
+
+        slow = {"Content-Type": form}
+        assert (await visitor.ask("POST", "/login", data=stalled(), headers=slow)).status == 408
+    assert "attack_lab" not in caplog.text
+
+
+async def test_a_visitor_who_stops_reading_loses_the_stream(monkeypatch):
+    monkeypatch.setattr(web, "WRITE_SECONDS", 0.3)
+    async with running_lab() as visitor:
+        await visitor.log_in()
+        port = int(visitor.url.rsplit(":", 1)[1])
+        _, writer = await asyncio.open_connection("127.0.0.1", port, limit=1024)
+        headers = "".join(f"{k}: {v}\r\n" for k, v in visitor.headers().items())
+        writer.write(f"GET /events HTTP/1.1\r\n{headers}\r\n".encode())
+        lab = visitor.lab
+        lab._events.extend(
+            (n, {"at": "wire", "kind": "plain", "text": "x" * 4000}) for n in range(1, 501)
+        )
+        async with asyncio.timeout(15):
+            while not lab._listeners:
+                await asyncio.sleep(0.02)
+            while lab._listeners:
+                lab.run += 1  # sends everything again
+                lab._tell()
+                await asyncio.sleep(0.02)
+        writer.close()
+
+
 def test_addresses_are_grouped():
     assert address_group("2001:db8::1") == address_group("2001:db8::ffff:2")
     assert address_group("2001:db8::1") != address_group("2001:db8:0:1::1")
@@ -155,8 +208,6 @@ def test_the_number_of_sessions_is_bounded():
 
 
 async def test_an_open_stream_ends_with_its_session(monkeypatch):
-    from attack_lab import web
-
     monkeypatch.setattr(web, "STREAM_CHECK_SECONDS", 0.1)
     async with running_lab() as visitor:
         await visitor.log_in()
@@ -200,7 +251,7 @@ async def test_one_stream_for_each_session():
 async def test_wrong_host_is_refused(path):
     async with running_lab() as visitor:
         await visitor.log_in()
-        for host in ("evil.example", "localhost", "127.0.0.1:8091", HOST + ".evil.example"):
+        for host in ("evil.example", "localhost:8091", "127.0.0.1:8091", HOST + ".evil.example"):
             method = "POST" if path == "/mode" else "GET"
             answer = await visitor.ask(method, path, headers={"Host": host})
             assert answer.status == 403
@@ -261,6 +312,8 @@ async def test_security_headers_are_on_every_answer():
 
 
 async def test_hosted_settings_turn_on_hsts():
-    async with running_lab(env={"PUBLIC_ORIGIN": "https://lab.example"}) as visitor:
+    async with running_lab(
+        env={"PUBLIC_ORIGIN": "https://lab.example", "TRUST_PROXY": "1"}
+    ) as visitor:
         answer = await visitor.get("/login", headers={"Host": "lab.example"})
         assert "Strict-Transport-Security" in answer.headers

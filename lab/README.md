@@ -35,7 +35,7 @@ You need Python 3.12 or newer. The commands are for PowerShell, from this `lab` 
    .venv\Scripts\python -m attack_lab
    ```
 
-4. Open <http://localhost:8091> in Chrome, Edge or Firefox. Safari refuses secure cookies without HTTPS, so logging in there doesn't work on `localhost`.
+4. Open <http://attack-lab.localhost:8091> in Chrome or Edge. It needs exactly that address: `localhost:8091` is refused. Firefox should work too but was not tried. Safari refuses secure cookies without HTTPS, so logging in there doesn't work.
 
 On macOS and Linux, use `.venv/bin/python` and `export NAME=value`.
 
@@ -43,8 +43,8 @@ On macOS and Linux, use `.venv/bin/python` and `export NAME=value`.
 |---|---|---|
 | `LAB_ADMIN_USER`, `LAB_ADMIN_PASSWORD_HASH` | none | Without both, the lab does not start |
 | `HOST`, `PORT` | `127.0.0.1`, `8091` | Where it listens |
-| `PUBLIC_ORIGIN` | `http://localhost:<PORT>` | The address in the browser. Must be HTTPS if other computers can reach it |
-| `TRUST_PROXY` | `0` | `1` only behind a proxy that sets `X-Real-IP` itself |
+| `PUBLIC_ORIGIN` | `http://attack-lab.localhost:<PORT>` | The address in the browser. Any other name than one ending in `.localhost` needs HTTPS and `TRUST_PROXY` |
+| `TRUST_PROXY` | `0` | `1` only behind a proxy that sets `X-Real-IP` itself. Must be set once the lab is public |
 
 ## Test it
 
@@ -73,11 +73,12 @@ browser ── login ──> web layer (one port) ── checked commands ──
 ## Why it is built this way
 
 - **It runs the course version, not the new chat.** In the course version the key swap really works when nobody compares numbers. That is the lesson. The new chat's room secret stops that attack.
-- **The course code is a pinned copy.** The lab checks its hashes at every start and refuses changed files. A copy also works where Git isn't installed. Moving to a newer commit means replacing the files and `course/SHA256SUMS`, then running all tests.
+- **The course code is a pinned copy.** The lab checks its hashes when it starts and refuses changed files. A copy also works where Git isn't installed. Moving to a newer commit means replacing the files and `course/SHA256SUMS`, then running all tests.
 - **The course code is never public.** It was made for a classroom on one computer, so it stays in those conditions. Visitors only reach the web layer, which passes on a mode, a name (Alice or Bob) and up to 500 characters.
 - **After Alice and Bob connect, the course code stops listening.** Nothing else can join, not even a program on the same computer.
-- **There is no way to a real chat.** The lab has no setting, field or code for one. As a second lock, the child process may only connect to its own two ports, and only write in its own folder. A test tries to break out, also to another port on the same computer.
+- **There is no way to a real chat.** The lab has no setting, field or code for one. As a second lock, a fence in the child process refuses ordinary Python calls that connect anywhere but its own two ports, change files outside its own folder or start programs. A test runs changed course code that tries to reach another port on the same computer.
 - **Every run is a new process and a new folder.** A hung or crashed run can't damage the next one. A watchdog ends runs that stop answering, and every run ends after 10 minutes. Keys and logs are deleted at the next mode, reset or normal stop.
+- **It has an address of its own.** Browsers send the cookies of `localhost` to every port there, so another local program could read the admin's. The name `attack-lab.localhost` keeps them apart.
 - **What the wire shows is not trusted.** Control characters are removed, and the page shows it as text, never as HTML. It never reaches the service's own log.
 - **Closed unless listed.** Only the login page and its style are open. A new page is closed until someone adds it to that short list, and a test checks every route.
 - **Slow for guessers.** Five login attempts per address, then one a minute, plus a limit for everyone together. Wrong name and wrong password give the same answer in the same time.
@@ -85,8 +86,10 @@ browser ── login ──> web layer (one port) ── checked commands ──
 
 ## Limits to know
 
-- The fence around the course code stops Python code. It is not a jail for a hacked native library. If this is ever hosted, its own container is the real wall.
-- Many attackers together can use up the shared login limit and keep the admin waiting. That was chosen over allowing unlimited guesses.
+- The fence around the course code catches ordinary Python calls. It is not a sandbox: code written to break out could. If this is ever hosted, its own container is the real wall.
+- Someone who keeps guessing from the admin's own address, or many people together, can keep the admin waiting. That was chosen over allowing unlimited guesses. A session that is already open is not affected.
+- If another program holds a file of an old run, that folder is removed at a later change instead.
+- Requests so broken that the web library refuses them itself get its plain error page, which names the library and lacks the security headers.
 - macOS has no memory limit for the lab. Windows limits the lab and its run together to 512 MB, Linux each process.
 - If the service is killed instead of stopped, the last run's folder (`attack-lab-...`, made-up keys only) stays in the temporary folder.
 - The web layer has no limit on open connections. On one computer that is fine. When hosting, the proxy in front has to do that.

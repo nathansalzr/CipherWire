@@ -6,6 +6,8 @@ import json
 import logging
 import os
 import re
+import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -35,6 +37,11 @@ async def ready(lab, mode="plain"):
     async with asyncio.timeout(20):
         await lab._ready.wait()
     return lab
+
+
+def temporary(folder) -> dict[str, str]:
+    """A killed service leaves its last folder behind. Here that is in the test's own folder."""
+    return dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(folder))
 
 
 def alive(pid: int) -> bool:
@@ -85,8 +92,8 @@ def listeners(pid: int) -> set[str]:
 # --- only the login page is public, and nothing from outside reaches the course code ---
 
 
-async def test_port_scan_of_the_real_service_shows_one_port():
-    env = os.environ | ENV | {"PORT": "8093", "PUBLIC_ORIGIN": ORIGIN}
+async def test_port_scan_of_the_real_service_shows_one_port(tmp_path):
+    env = os.environ | ENV | {"PORT": "8093", "PUBLIC_ORIGIN": ORIGIN} | temporary(tmp_path)
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "attack_lab", cwd=LAB, env=env,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -146,8 +153,6 @@ def test_the_course_code_is_the_pinned_commit():
 
 
 def test_changed_course_code_is_noticed(tmp_path, monkeypatch):
-    import shutil
-
     shutil.copytree(runs.COURSE, tmp_path / "course")
     monkeypatch.setattr(runs, "COURSE", tmp_path / "course")
     assert course_is_intact()
@@ -246,6 +251,69 @@ async def test_many_changes_at_once_leave_one_run():
         assert lab.run == 4
         assert lab.status == "running"
         assert len(lab._tasks) == 2
+    finally:
+        await lab.close()
+
+
+async def test_a_file_that_is_held_open_does_not_stop_the_lab(monkeypatch):
+    lab, really = Lab(FAST), runs.remove_folder
+    try:
+        await ready(lab)
+        held = Path(lab._folder)
+        monkeypatch.setattr(runs, "remove_folder", lambda folder, tries: False)
+        await lab.reset()
+        assert lab.status == "idle"
+        assert held.exists()
+        monkeypatch.setattr(runs, "remove_folder", really)
+        await ready(lab)  # the next change removes it after all
+        assert not held.exists()
+    finally:
+        await lab.close()
+
+
+async def test_nothing_starts_after_the_lab_stopped():
+    lab = Lab(FAST)
+    await ready(lab)
+    late = [asyncio.create_task(lab.close()), asyncio.create_task(lab.start("plain"))]
+    _, start = await asyncio.gather(*late, return_exceptions=True)
+    assert isinstance(start, runs.NotRunning)
+    assert lab._process is None and lab._folder is None
+
+
+async def test_a_run_that_cannot_start_says_so(monkeypatch):
+    async def refuse(*_, **__):
+        raise OSError
+
+    lab = Lab(FAST)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(asyncio, "create_subprocess_exec", refuse)
+            await lab.start("plain")
+        assert (lab.status, lab.why) == ("ended", "crashed")
+        await ready(lab)
+    finally:
+        await lab.close()
+
+
+async def test_no_command_gets_in_while_a_run_ends(monkeypatch):
+    lab, answers = Lab(FAST), []
+
+    def try_now(folder, tries):
+        for command in (lab.play_script,):
+            try:
+                command()
+                answers.append("accepted")
+            except runs.NotRunning:
+                answers.append("refused")
+        return really(folder, tries)
+
+    really = runs.remove_folder
+    try:
+        await ready(lab)
+        await lab._script
+        monkeypatch.setattr(runs, "remove_folder", try_now)
+        await lab.reset()
+        assert answers == ["refused"]
     finally:
         await lab.close()
 
@@ -480,12 +548,24 @@ def in_the_fence(code: str, tmp_path) -> str:
         "open('../outside.txt', 'w')",
         "open('../outside.txt', 'x')",
         "os.open('../outside.txt', os.O_RDWR | os.O_CREAT)",
+        "os.mkdir('../outside.txt')",
+        "os.remove('../there.txt')",
+        "os.truncate('../there.txt', 0)",
+        "open('mine.txt', 'w').close(); os.replace('mine.txt', '../outside.txt')",
+        "os.replace('../there.txt', 'mine.txt')",
+        "os.link('../there.txt', 'mine.txt')",
+        "os.chmod('../there.txt', 0o777)",
+        "import _overlapped",
+        "import ctypes",
+        "import _winapi; _winapi.CreateProcess(None, 'x', None, None, 0, 0, None, None, None)",
     ],
 )
 def test_the_fence_refuses(code, tmp_path):
     home = tmp_path / "run"
     home.mkdir()
+    (tmp_path / "there.txt").write_text("unchanged")
     assert in_the_fence(code, home) == "refused"
+    assert (tmp_path / "there.txt").read_text() == "unchanged"
     assert not (tmp_path / "outside.txt").exists()
 
 
@@ -497,8 +577,6 @@ def test_the_fence_allows_what_the_course_needs(tmp_path):
 
 def test_the_fence_stops_a_chat_on_this_same_computer(tmp_path):
     """A relay on another local port is out of reach too."""
-    import socket
-
     with socket.create_server(("127.0.0.1", 0)) as relay:
         port = relay.getsockname()[1]
         code = f"socket.create_connection(('127.0.0.1', {port}), timeout=1)"
@@ -506,6 +584,66 @@ def test_the_fence_stops_a_chat_on_this_same_computer(tmp_path):
         relay.settimeout(0.2)
         with pytest.raises(TimeoutError):
             relay.accept()
+
+
+async def test_the_real_course_code_runs_behind_the_fence(tmp_path):
+    """The course code of this run is changed: it tries to reach a relay on this computer."""
+    for part in ("attack_lab", "course"):
+        shutil.copytree(LAB / part, tmp_path / part)
+    lab = Lab(FAST, child=tmp_path / "attack_lab" / "course_run.py")
+    with socket.create_server(("127.0.0.1", 0)) as relay, (
+        tmp_path / "course" / "e2ee_chat" / "server.py"
+    ).open("a") as file:  # fmt: skip
+        file.write(f"""
+class ChatServer(ChatServer):
+    def start(self):
+        try:
+            socket.create_connection(("127.0.0.1", {relay.getsockname()[1]}), timeout=1)
+            result = "connected"
+        except PermissionError:
+            result = "refused"
+        with open("result.txt", "w") as file:
+            file.write(result)
+        super().start()
+""")
+        file.close()
+        try:
+            await ready(lab)
+            assert (Path(lab._folder) / "result.txt").read_text() == "refused"
+        finally:
+            await lab.close()
+
+
+async def test_a_real_run_gets_no_credentials_and_its_text_is_cleaned(tmp_path, monkeypatch):
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    child = tmp_path / "child.py"
+    child.write_text(
+        "import json, os, time\n"
+        "for text in (json.dumps(dict(os.environ)), 'a\\x1b[2Jb'):\n"
+        "  print(json.dumps({'event': {'at': 'wire', 'kind': 'plain', 'text': text}}))\n"
+        "print('{\"ready\": true}', flush=True)\ntime.sleep(60)"
+    )
+    lab = Lab(Limits(), child=child)
+    try:
+        await ready(lab)
+        environment, text = [event["text"] for event in lab.events_after(0)[1]][:2]
+        assert "LAB_ADMIN" not in environment and HASH not in environment
+        assert text == "a\ufffd[2Jb"
+    finally:
+        await lab.close()
+
+
+async def test_a_typed_line_is_cleaned_before_the_course_code_gets_it(monkeypatch):
+    lab, orders = Lab(), []
+
+    async def take(order):
+        orders.append(order)
+
+    monkeypatch.setattr(lab, "_order", take)
+    lab.status = "running"
+    await lab.say("alice", "a\x1b\nb")
+    assert orders == [{"who": "alice", "text": "a\ufffd\ufffdb"}]
 
 
 def test_the_course_code_gets_no_credentials(monkeypatch):
@@ -516,8 +654,8 @@ def test_the_course_code_gets_no_credentials(monkeypatch):
     assert USER not in json.dumps(given) and HASH not in json.dumps(given)
 
 
-async def test_the_course_code_ends_when_the_lab_is_killed():
-    env = os.environ | ENV | {"PORT": "8092", "PUBLIC_ORIGIN": ORIGIN}
+async def test_the_course_code_ends_when_the_lab_is_killed(tmp_path):
+    env = os.environ | ENV | {"PORT": "8092", "PUBLIC_ORIGIN": ORIGIN} | temporary(tmp_path)
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "attack_lab", cwd=LAB, env=env, stdout=asyncio.subprocess.PIPE
     )

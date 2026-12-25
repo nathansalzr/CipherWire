@@ -16,8 +16,8 @@ from attack_lab.runs import Lab, Limits
 from attack_lab.settings import read_settings
 from attack_lab.web import create_app
 
-ORIGIN = "http://localhost:8091"
-HOST = "localhost:8091"
+ORIGIN = "http://attack-lab.localhost:8091"
+HOST = "attack-lab.localhost:8091"
 USER = "tester-" + secrets.token_hex(4)
 PASSWORD = secrets.token_urlsafe(18)
 HASH = str(PasswordHash.make(PASSWORD))

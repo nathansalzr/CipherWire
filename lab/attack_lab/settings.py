@@ -47,11 +47,15 @@ def read_settings(env) -> Settings:
     port = env.get("PORT", "8091")
     if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
         raise BadSettings("PORT must be a number from 1 to 65535")
-    origin = env.get("PUBLIC_ORIGIN", f"http://localhost:{int(port)}")
+    # A name of its own, because browsers send the cookies of "localhost" to every port there.
+    origin = env.get("PUBLIC_ORIGIN", f"http://attack-lab.localhost:{int(port)}")
     if not re.fullmatch(r"https?://[a-z0-9.-]+(:[0-9]{1,5})?", origin):
         raise BadSettings("PUBLIC_ORIGIN must look like https://lab.example, with nothing after it")
     trust_proxy = env.get("TRUST_PROXY")
-    if host not in THIS_COMPUTER:
+    name = urlsplit(origin).hostname
+    local_name = name in THIS_COMPUTER or name.endswith(".localhost")
+    # A proxy on this computer can make the lab public too. Then the address shows it.
+    if host not in THIS_COMPUTER or not local_name:
         # Without HTTPS the password could be read on the way.
         if not origin.startswith("https:"):
             raise BadSettings(

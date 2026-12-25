@@ -12,7 +12,7 @@ from pathlib import Path
 from aiohttp import web
 
 from attack_lab.login import Allowance, LoginGate, Session, Sessions
-from attack_lab.runs import MODES, MOST_LETTERS, PEOPLE, Lab, NotRunning
+from attack_lab.runs import MODES, MOST_LETTERS, PEOPLE, Lab, NotRunning, StillPlaying
 from attack_lab.settings import Settings
 
 PAGE = Path(__file__).resolve().parent / "page"
@@ -119,6 +119,8 @@ async def quiet_errors(request: web.Request, handler) -> web.StreamResponse:
         raise
     except (asyncio.CancelledError, ConnectionError):
         raise
+    except TimeoutError:  # the visitor was too slow
+        return problem(408, "too slow")
     except Exception as error:
         log.error("a request failed: %s", type(error).__name__)
         return problem(500, "something went wrong, try Reset")
@@ -134,7 +136,7 @@ def same(given: object, wanted: str) -> bool:
 
 
 def login_page(request: web.Request, status: int = 200, message: str = "") -> web.Response:
-    # The form's token has to match this cookie, which another site can neither read nor set.
+    # The form's token has to match this cookie, which other sites can't read or set.
     token = request.cookies.get(LOGIN_COOKIE, "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
         token = secrets.token_urlsafe(32)
@@ -155,7 +157,10 @@ async def log_in(request: web.Request) -> web.Response:
     if request.content_type != "application/x-www-form-urlencoded":
         return problem(415, "use the form")
     async with asyncio.timeout(BODY_SECONDS):
-        form = await request.post()
+        try:
+            form = await request.post()
+        except (LookupError, ValueError):  # an unknown or wrong text encoding
+            return problem(400, "use the form")
     if not same(form.get("token"), request.cookies.get(LOGIN_COOKIE) or secrets.token_hex()):
         return login_page(request, 403, "That page was too old. Please try again.")
 
@@ -280,7 +285,10 @@ async def set_mode(request: web.Request) -> web.Response:
     command = await read_command(request, "mode")
     if command["mode"] not in MODES:
         return problem(400, "unknown mode")
-    await request.app[LAB].start(command["mode"])
+    try:
+        await request.app[LAB].start(command["mode"])
+    except NotRunning:
+        return problem(503, "The lab is stopping.")
     return web.json_response({"ok": True})
 
 
@@ -298,6 +306,8 @@ async def play_script(request: web.Request) -> web.Response:
     await read_command(request)
     try:
         request.app[LAB].play_script()
+    except StillPlaying:
+        return problem(409, "The messages are still being played.")
     except NotRunning:
         return problem(409, "Pick a mode first.")
     return web.json_response({"ok": True})

@@ -50,6 +50,10 @@ class NotRunning(Exception):
     pass
 
 
+class StillPlaying(Exception):
+    pass
+
+
 def course_is_intact() -> bool:
     """Is the course code exactly the pinned commit, with nothing added?"""
     wanted = {}
@@ -102,6 +106,8 @@ class Lab:
         self._listeners: set[asyncio.Event] = set()
         self._process: asyncio.subprocess.Process | None = None
         self._folder: str | None = None
+        self._leftover: list[str] = []  # folders another program held on to
+        self._closed = False
         self._tasks: list[asyncio.Task] = []
         self._script: asyncio.Task | None = None
         self._ready = asyncio.Event()
@@ -109,7 +115,7 @@ class Lab:
         self.pid: int | None = None  # of the course code itself
         self.run = 0
         self.mode: str | None = None
-        self.status = "idle"  # idle, starting, running, ended
+        self.status = "idle"  # idle, starting, running, stopping, ended
         self.why = ""  # why it ended: time, hung, crashed
         self._events: deque[tuple[int, dict]] = deque(maxlen=MOST_EVENTS)
         self._last = 0
@@ -147,21 +153,27 @@ class Lab:
         if mode not in MODES:
             raise ValueError("unknown mode")
         async with self._one_change:
+            if self._closed:  # this start was waiting while the service stopped
+                raise NotRunning
             await self._end()
             self.run += 1
             self.mode = mode
             self._events.clear()
             self._ready.clear()
             self._set("starting")
-            self._folder = tempfile.mkdtemp(prefix="attack-lab-")
-            self._process = await asyncio.create_subprocess_exec(
-                sys.executable, "-I", "-B", str(self._child), mode,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-                cwd=self._folder,
-                env=child_environment(),
-            )  # fmt: skip
+            try:
+                self._folder = tempfile.mkdtemp(prefix="attack-lab-")
+                self._process = await asyncio.create_subprocess_exec(
+                    sys.executable, "-I", "-B", str(self._child), mode,
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                    cwd=self._folder,
+                    env=child_environment(),
+                )  # fmt: skip
+            except OSError:
+                self._set("ended", "crashed")
+                return
             self._tasks = [
                 asyncio.create_task(self._read(self._process)),
                 asyncio.create_task(self._watch(self._process)),
@@ -186,11 +198,13 @@ class Lab:
     def play_script(self) -> None:
         if self.status != "running":
             raise NotRunning
-        if self._script is None or self._script.done():
-            self._script = asyncio.create_task(self._play())
+        if self._script is not None and not self._script.done():
+            raise StillPlaying
+        self._script = asyncio.create_task(self._play())
 
     async def close(self) -> None:
         async with self._one_change:
+            self._closed = True
             await self._end()
 
     # --- the child process ---
@@ -266,6 +280,8 @@ class Lab:
 
     async def _end(self) -> None:
         """Leave nothing of the last run: no process, port, thread or file."""
+        # First of all, so that no command or script gets in while this one ends.
+        self._set("stopping")
         tasks = [*self._tasks, *([self._script] if self._script else [])]
         for task in tasks:
             task.cancel()
@@ -282,16 +298,21 @@ class Lab:
                     while await process.stdout.read(65536):
                         pass
         self.pid = None
-        if self._folder is not None:
-            await asyncio.to_thread(remove_folder, self._folder)
-            self._folder = None
+        # Another program, such as a virus scanner, can hold a file. That must not stop the lab:
+        # every run has a folder of its own, and this one is tried again at the next change.
+        old, self._leftover = self._leftover, []
+        for folder, tries in [*((name, 1) for name in old), (self._folder, 10)]:
+            if folder and not await asyncio.to_thread(remove_folder, folder, tries):
+                self._leftover.append(folder)
+        self._folder = None
 
 
-def remove_folder(folder: str) -> None:
+def remove_folder(folder: str, tries: int) -> bool:
     """Windows may hold on to a file for a moment after its program ended."""
-    for _ in range(20):
+    for again in range(tries):
+        if again:
+            time.sleep(0.1)
         shutil.rmtree(folder, ignore_errors=True)
         if not os.path.exists(folder):
-            return
-        time.sleep(0.1)
-    raise OSError("the files of the last run could not be removed")
+            return True
+    return False

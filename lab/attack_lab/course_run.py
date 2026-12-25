@@ -26,6 +26,7 @@ MODES = {
 
 FORBIDDEN = (
     "subprocess.Popen",
+    "_winapi.CreateProcess",
     "os.system",
     "os.exec",
     "os.spawn",
@@ -38,16 +39,36 @@ FORBIDDEN = (
     "socket.gethostbyname",
     "socket.gethostbyaddr",
 )
+# Ways around the events above, for whoever loads them late.
+FORBIDDEN_IMPORTS = {"_overlapped", "_winapi", "_posixsubprocess", "_ctypes", "ctypes"}
+# These change files. The value is how many of the first arguments are paths.
+CHANGES = {
+    "os.remove": 1,
+    "os.rename": 2,
+    "os.link": 2,
+    "os.symlink": 2,
+    "os.truncate": 1,
+    "os.mkdir": 1,
+    "os.rmdir": 1,
+    "os.chmod": 1,
+    "os.chown": 1,
+    "os.utime": 1,
+}
 WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
 def fence(folder: str, open_ports: set[int]) -> None:
     """From now on: connections only to our own open ports, files only in our own folder.
 
-    This is a second lock behind the design, which has no other address in it at all. It holds
-    for Python code. It is no jail for native code.
+    This is a second lock behind the design, which has no other address in it at all. It catches
+    ordinary Python calls. It is no jail for code that sets out to break it.
     """
-    home = os.path.join(os.path.abspath(folder), "")
+    home = os.path.join(os.path.realpath(folder), "")
+
+    def inside(path) -> bool:
+        if isinstance(path, int):
+            return True  # a file that is already open
+        return os.path.realpath(os.fsdecode(path)).startswith(home)
 
     def check(event: str, args: tuple) -> None:
         if event == "socket.connect":
@@ -62,13 +83,13 @@ def fence(folder: str, open_ports: set[int]) -> None:
         elif event == "open":
             path, _, flags = args
             writing = isinstance(flags, int) and flags & WRITING
-            allowed = (
-                not writing
-                or isinstance(path, int)
-                or os.path.abspath(os.fsdecode(path)).startswith(home)
-            )
+            allowed = not writing or inside(path)
+        elif event in CHANGES:
+            allowed = all(inside(path) for path in args[: CHANGES[event]])
+        elif event == "import":
+            allowed = args[0] not in FORBIDDEN_IMPORTS
         else:
-            allowed = event not in FORBIDDEN
+            allowed = event not in FORBIDDEN and not event.startswith("ctypes.")
         if not allowed:
             raise PermissionError(f"the lab does not allow {event}")
 
