@@ -9,7 +9,7 @@ How each protection works, step by step, is in the [protocol](protocol-v2.md).
 ## The short version
 
 - **The server passes on messages it can't read.** Encryption happens in the two browsers.
-- **Anyone who has the invite link can try to join.** Comparing safety numbers is the only proof of who is on the other side.
+- **Anyone who has the invite link can try to join.** Comparing safety numbers, all twelve groups, is the only proof of who is on the other side.
 - **You have to trust the site that serves the page.** Whoever controls it could change the code that does the encrypting.
 - **The server still learns that two addresses are connected, when, and roughly how much they send.**
 
@@ -59,10 +59,12 @@ flowchart LR
 | Someone who got the link | Join before the right person | The chat opens as "not verified". The right person hears "line busy" and has no number to compare |
 | | Join later, in the other person's place | Their key differs from the remembered one. Sending is blocked and what they write is held back |
 | | Sit in between, together with the relay | Each side gets a different safety number, which only comparing shows |
+| | Try many keys until the two numbers look alike | A few groups can be made to match, so only all twelve count. Each try costs 50,000 rounds of hashing |
 | Someone who recorded traffic and steals the keys later | Decrypt the recording | Each connection used temporary keys that are gone |
 | Another website open in your browser | Use the relay, or show the page in a frame | The relay checks `Origin`, and the page refuses to be framed |
 | The other person in the chat | Send text that runs as code | Messages are put in the page as plain text, and the page's policy forbids inline scripts |
-| | Pose as someone else with a name | Names are never sent. You choose what to call them |
+| | Pose as someone else with a name | Names are never sent. You choose what to call them, and the page adds "not verified" until you have compared numbers |
+| Another program on your own computer | Take the site's address, to get what the browser saved for it | While CipherWire runs, it holds both local addresses on its port. While it doesn't, [the address is free](#running-it) |
 | Visitors who flood the relay | Use up its connections or memory | Every connection, message rate, buffer and waiting time has a limit |
 
 ## What the server can see
@@ -88,13 +90,14 @@ flowchart LR
 **Trusting the page**
 
 - Every visit loads the code from the site. Whoever controls the site, its hosting or this repository could ship a version that leaks keys, and you would probably not notice.
-- This is the main difference from an installed app, and encryption can't fix it. What reduces the risk: open code, few packages with exact versions (`@noble/curves`, `ws`, and one that the first needs), and a policy that lets the page run scripts only from its own site.
+- This is the main difference from an installed app, and encryption can't fix it. What reduces the risk: open code, few packages with exact versions (`@noble/curves` and one that it needs, `ws`, and `three`), and a policy that lets the page run scripts only from its own site.
+- **`three` draws the 3D board on the first pages,** and is by far the largest of them. It is never loaded where a chat is open. It still comes from the same site as the chat, so it has to be trusted like the rest.
 
 **Knowing who is there**
 
 - "Connected" means the other side has the link. It doesn't say who they are.
 - The first key in a room is remembered without proof. If you never compare numbers, the remembered key may be the wrong one.
-- Comparing only helps when it is done outside the chat, on a call or in person.
+- Comparing only helps when it is done outside the chat, on a call or in person, and when you read all twelve groups. A few that match prove nothing. The hashing behind the number makes imitating it slower, not impossible.
 
 **Your device**
 
@@ -121,8 +124,21 @@ flowchart LR
 
 ## Running it
 
-- **It is built for one computer so far.** By default the relay listens only on this computer, without HTTPS, which browsers accept for `localhost`.
+- **It is built for one computer so far.** By default the relay is at `http://localhost:24743` and only this computer can reach it. It doesn't use HTTPS, which browsers accept for `localhost`.
+- **It takes both addresses behind `localhost`,** `127.0.0.1` and `::1`, or it doesn't start. A browser may use either one, and keeps what a page saves per name and port. A program on the other address would count as CipherWire and could read what the browser saved for it, such as room secrets and names. A computer without IPv6 has only the first address.
+- **It has a port of its own,** so that other programs are unlikely to end up on the same one.
+- **What is left:** while CipherWire isn't running, another program can take its address. If you open the address then, that program gets what the browser saved for it.
 - **It refuses to listen for other computers** unless its public address starts with `https`. The relay doesn't provide HTTPS itself: that takes a proxy in front of it.
+- **When hosted, the proxy has to limit silent connections.** The relay limits connections that never ask for anything per address, and for IPv6 also per /48 network, which one customer can own. (An IPv6 "address" here is a whole /64.) Behind a proxy all of them come from the proxy, so only the total for everyone and the time limit of one minute are left. Chat connections are still counted per visitor, by the address the proxy passes on.
+
+## The Attack Lab
+
+The lab in [`lab/`](../lab/README.md) is a separate program. It shows the attacks on the course version, with made-up people, on a page behind a login. It has no way to a real chat.
+
+- **The course code runs behind a fence.** It may connect only to the two ports of its own run, and only until its two made-up people are in. It may open files only in its own folder. Beyond a short list, whatever Python reports to the fence is refused.
+- **The fence is not a sandbox.** It only sees what Python reports, so code written to break out could. If the lab is ever hosted, its own container is the real wall.
+- **It takes both local addresses too,** so that no other program can wait on the second one for the admin's login cookie. While the lab isn't running, its address is free as well.
+- The rest of its limits are in [its own notes](../lab/README.md#limits-to-know).
 
 ## Not covered
 
@@ -141,6 +157,12 @@ flowchart LR
 | Key changes block the chat, in real browsers | [`chat.spec.js`](../web/tests/browser/chat.spec.js) |
 | Joining with a link never sends the secret to the server | [`chat.spec.js`](../web/tests/browser/chat.spec.js) |
 | The relay's limits, and what it logs | [`relay.test.js`](../web/relay/relay.test.js), [`abuse.test.js`](../web/relay/abuse.test.js), [`start.test.js`](../web/relay/start.test.js) |
+| It holds both local addresses, or doesn't start | [`start.test.js`](../web/relay/start.test.js) |
+| How the safety number is made | [`safety-number.test.js`](../web/client/trust/safety-number.test.js) |
+| A name is no proof of who came | [`look.spec.js`](../web/tests/browser/look.spec.js) |
+| 3D code is never loaded where a chat is open | [`depth.spec.js`](../web/tests/browser/depth.spec.js) |
+| The lab holds both local addresses, or doesn't start | [`test_listening.py`](../lab/tests/test_listening.py) |
+| The lab's fence, and that it has no way to a real chat | [`test_containment.py`](../lab/tests/test_containment.py) |
 | The page's policy, framing and other sites | [`relay.spec.js`](../web/tests/browser/relay.spec.js) |
 
 Tests show that these cases work. They don't show that nothing was missed, which is why an independent review is planned and why the warning at the top stays.

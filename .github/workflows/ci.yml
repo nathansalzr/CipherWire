@@ -67,6 +67,10 @@ jobs:
       - run: npm run test:browser
 
   # The Attack Lab: a separate program with its own packages, so it is checked on its own.
+  # Its fence allows a short list of the events Python reports, which differ between systems and
+  # versions. The list was measured on Windows with Python 3.13. If the lab's runs don't start
+  # here, one more harmless event may have to go on it: HARMLESS in lab/attack_lab/course_run.py.
+  # The refusal isn't printed, because that process has no error output.
   lab:
     runs-on: ubuntu-latest
     timeout-minutes: 15
