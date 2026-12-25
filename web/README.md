@@ -2,7 +2,7 @@
 
 An end-to-end encrypted chat for two people, in the browser. It grew out of the course project in [`e2ee_chat/`](../e2ee_chat), which stays as it was.
 
-**Status:** two people can chat, on one computer. The 3D scenes, the Attack Lab and an independent security review of the whole app come next. It has not been audited: for anything where your safety depends on it, use Signal.
+**Status:** two people can chat, on one computer. The Attack Lab and an independent security review of the whole app come next. It has not been audited: for anything where your safety depends on it, use Signal.
 
 ## Start it on this computer
 
@@ -18,7 +18,7 @@ Success: it prints `CipherWire is running at http://localhost:8080`. Only this c
 To try a chat you need two people, so two separate browser profiles:
 
 1. Open the address, press **Start a chat** and copy the invite link.
-2. Open the link in another browser, or in a private window, and press **Join the chat**. A second tab of the same browser is the same person, and is refused.
+2. Open the link in another browser, or in a private window (in Brave: Ctrl+Shift+N), and press **Join the chat**. A second tab of the same browser is the same person, and is refused.
 3. Write in both. A message says "Delivered" once the other page has shown it.
 4. Press **Compare safety numbers** in both. The numbers are the same; **They match** makes that side "verified".
 5. For the alarm: close every private window, open a new one and join with the same link. The first window blocks the chat, because the key is a different one.
@@ -42,6 +42,17 @@ npm run test:browser
 
 These also check every screen for accessibility problems and at three sizes, and go through a whole chat with only the keyboard. Success: the same tests pass in all three. WebKit is the engine behind Safari, not Safari itself.
 
+To run them in an installed Brave as well, say where it is first. The tests use an empty profile, with Shields as they come:
+
+```
+$env:BRAVE = "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+npm run test:browser -- --project=brave
+```
+
+If ports 5174 to 5176 are taken, set `TEST_PORT` to the first of three free ones.
+
+`npm run build` also checks how much a visitor has to download, and fails when it is too much.
+
 ## Where things are
 
 | File | What it does |
@@ -60,6 +71,9 @@ These also check every screen for accessibility problems and at three sizes, and
 | `client/chat/view.js`, `client/chat/words.js` | The chat on the page, and every sentence it says about its state |
 | `client/look/tokens.css` | Colours and type, all in one place |
 | `client/look/cord.js` | The red cord: where it hangs for each state, and how it moves |
+| `client/look/story.js` | The four steps on the start page, with a message this browser really encrypts |
+| `client/look/depth.js` | Decides whether the start page gets a 3D board, and takes it away when there is trouble |
+| `client/look/scene.js` | The 3D board itself, downloaded only when it is wanted |
 | `client/look/style.css` | The layout of every screen |
 | `client/relay-link.js` | The page's side of a connection to the relay |
 | `client/main.js` | Which screen to show, and one tab per chat |
@@ -68,7 +82,7 @@ These also check every screen for accessibility problems and at three sizes, and
 | `relay/addresses.js` | Counts per visitor address, in memory only |
 | `relay/site.js` | The page's files and the security headers |
 | `relay/settings.js`, `relay/start.js` | Settings from environment variables, and the program itself |
-| `tests/browser/`, `tests/load.js` | Tests that need a real browser, and the load test |
+| `tests/browser/`, `tests/load.js`, `tests/budget.js` | Tests that need a real browser, the load test, and the check of download sizes |
 | `shared/` | The protocol name, the frame limit, and what page and relay say to each other |
 
 ## Key decisions and why
@@ -95,6 +109,10 @@ These also check every screen for accessibility problems and at three sizes, and
 - **Opening a link does not join.** Joining takes the second place in the room, and programs that check links in messages open them too.
 - **One tab per chat.** Two tabs would be both sides of the same room. Tabs tell each other when something was saved, so removing everything in one ends the chats in all.
 - **The cord is the connection.** Plugged in, loose or pulled out, always with the same thing in words beside it. A test checks that it is only plugged in while messages can be sent.
+- **A capsule on the cord never gets ahead of the truth.** It runs as far as the relay when a message is sent, and on to the other side only when the other page has confirmed showing it.
+- **The page is complete without 3D.** The flat drawing is always there, and the 3D board only covers it. No graphics card, a slow one, a lost one, an error, a wish for less motion or for saving data: each of these leaves the drawing.
+- **3D never loads where a chat is open.** The library is the largest piece of other people's code here, so it stays away from messages. A test checks this.
+- **Nothing is drawn while nothing moves.** The 3D board stops after each movement, so it costs no battery.
 - **You name the other person, not they themselves.** A name someone picks for themselves can be copied, and a stranger called "Sam" looks like Sam. So a name is a private note in your own browser. It is never sent, and a changed key is shown as "New key" instead of under the old name. Once the new key is accepted, what the earlier one wrote is labelled "Earlier key".
 - **No fonts are downloaded.** The page uses condensed typefaces that come with the device, so letters differ a little between systems.
 - **The room id is sent as a message, not in the address.** Addresses end up in logs of proxies and hosts.

@@ -8,6 +8,8 @@ import { ALARMS, STRANGER_LISTED, TRUST } from './chat/words.js';
 import { createRoomSecret, deriveRoom } from './crypto/room.js';
 import { loadX25519 } from './crypto/x25519.js';
 import { createField } from './look/cord.js';
+import { addDepth } from './look/depth.js';
+import { createStory } from './look/story.js';
 import { openLink } from './relay-link.js';
 import { Contacts, RoomGone } from './trust/contacts.js';
 import { loadIdentity } from './trust/identity.js';
@@ -57,8 +59,25 @@ const holdRoom = (roomId) =>
 
 const cantRemove = (error) => `The chat could not be removed from this browser (${error.message}). This is tried again when you load this page.`;
 
-const drawField = (screen, button, plugged) =>
-  createField({ field: $(screen).querySelector('.field'), line: $(screen).querySelector('.line-layer'), button, plugged });
+function drawField(screen, button, plugged) {
+  const hero = $(screen).querySelector('.hero');
+  let layout;
+  let scene;
+  createField({
+    field: hero.querySelector('.field'),
+    line: hero.querySelector('.line-layer'),
+    button,
+    plugged,
+    onLayout(next) {
+      layout = next;
+      scene?.show(layout);
+    },
+  });
+  addDepth(hero, (code, canvas, options) => {
+    scene = code.createFieldScene(canvas, options);
+    if (layout) scene.show(layout);
+  });
+}
 
 async function showStart(store, contacts, { said, remove }) {
   if (said === 'forgotten') {
@@ -101,6 +120,21 @@ async function showStart(store, contacts, { said, remove }) {
   await list();
   $('start').hidden = false;
   drawField('start', $('new-chat'), true);
+  let step = 0;
+  let scene;
+  createStory($('story'), (n) => {
+    step = n;
+    scene?.show(n);
+  }).catch((error) => {
+    // What the story says would not be true, and a chat would not be safe.
+    $('story').hidden = true;
+    $('new-chat').disabled = true;
+    fail(error);
+  });
+  addDepth($('story').querySelector('.stage'), (code, canvas, options) => {
+    scene = code.createStoryScene(canvas, options);
+    scene.show(step);
+  });
 }
 
 async function showJoin(contacts, invite) {

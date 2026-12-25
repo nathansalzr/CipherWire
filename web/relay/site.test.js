@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { loadFiles } from './site.js';
 import { request, startRelay } from './testing.js';
@@ -26,6 +27,17 @@ test('serves the built files with their types', async () => {
   const script = await request(relay, { path: '/assets/app-1234.js' });
   expect([script.status, script.body, script.headers['content-type']]).toEqual([200, 'let a;', 'text/javascript; charset=utf-8']);
   expect(script.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+});
+
+test('files go out compressed to those who take that', async () => {
+  const path = '/assets/app-1234.js';
+  const packed = await request(relay, { path, headers: { 'Accept-Encoding': 'br, gzip' } });
+  expect([packed.headers['content-encoding'], packed.headers.vary]).toEqual(['gzip', 'Accept-Encoding']);
+  expect(Number(packed.headers['content-length'])).toBe(gzipSync('let a;', { level: 9 }).length);
+  for (const no of ['br', 'gzip;q=0', 'x-gzipped']) {
+    const plain = await request(relay, { path, headers: { 'Accept-Encoding': no } });
+    expect([plain.headers['content-encoding'], plain.body]).toEqual([undefined, 'let a;']);
+  }
 });
 
 test('a link still works when another site adds to it', async () => {

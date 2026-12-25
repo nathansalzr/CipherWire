@@ -90,6 +90,7 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
       if (current.has(entry)) continue;
       item.remove();
       items.delete(entry);
+      board.drop(entry);
     }
     for (const entry of log) {
       if (!items.has(entry)) {
@@ -99,13 +100,20 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
             who.classList.add('earlier');
           }
         }
+        if (entry.from === 'them') board.carry(entry, 'them', 1);
         if (entry.from === 'me') pinned = true;
         else if (!pinned) $('newer').hidden = false;
         items.set(entry, logItem(entry, name));
         list.append(items.get(entry));
       }
       const mark = entry.mark && items.get(entry).querySelector('.mark');
-      if (mark && mark.textContent !== MARKS[entry.mark]) mark.textContent = MARKS[entry.mark];
+      if (mark && mark.textContent !== MARKS[entry.mark]) {
+        mark.textContent = MARKS[entry.mark];
+        // Up to the relay when it is sent, and on only when the other page has shown it.
+        if (entry.mark === 'sent') board.carry(entry, 'me', 0.5);
+        else if (entry.mark === 'shown') board.arrive(entry);
+        else board.drop(entry); // held back there, or perhaps lost
+      }
     }
     if (pinned) toEnd();
   }
@@ -213,6 +221,7 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
     } catch {
       saved = false;
       openSide(true); // where it says so
+      failedSincePress = true;
       conversation.recheck(); // in case the chat is gone
     }
     $('name-note').textContent = saved ? 'Only you see this name. It stays in this browser.' : 'The name could not be saved. Try again.';
@@ -224,8 +233,14 @@ export function createView({ link, known, name: savedName, onRename, onEnd }) {
     $('side').classList.toggle('open', open);
     $('more').setAttribute('aria-expanded', String(open));
   }
-  $('more').addEventListener('click', () => {
-    const open = !$('side').classList.contains('open');
+  // Pressing More ends the typing, so a name can fail to be saved before the press is over. That
+  // same press must not close what has just opened to say so.
+  let failedSincePress = false;
+  $('more').addEventListener('pointerdown', () => { failedSincePress = false; });
+  $('more').addEventListener('click', ({ detail }) => {
+    const byPointer = detail > 0; // a key press is a new one
+    const open = !$('side').classList.contains('open') || (byPointer && failedSincePress);
+    failedSincePress = false;
     openSide(open);
     if (open) $('name').focus();
   });

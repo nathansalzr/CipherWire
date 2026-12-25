@@ -240,8 +240,10 @@ test.describe('on a phone', () => {
     await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new Error('disk full'); }; });
     await button(page, 'More').click();
     await page.getByLabel('Your name for the other person').fill('Sam');
-    await button(page, 'More').click();
+    await button(page, 'More').click({ delay: 300 }); // saving fails while the finger is still down
     await expect(page.getByText('could not be saved')).toBeVisible();
+    await button(page, 'More').click();
+    await expect(page.getByText('could not be saved')).toBeHidden(); // it can still be closed
   });
 
   test('a warning is in sight after a reload, and an alarm while typing', async ({ person }) => {

@@ -20,7 +20,7 @@ test('two people start, chat, compare numbers and end', async ({ person }) => {
   alice.page.on('dialog', (dialog) => dialog.accept());
   await button(alice.page, 'End this chat').click();
   await expect(button(alice.page, 'Start a chat')).toBeVisible();
-  await expect(alice.page.getByRole('listitem')).toHaveCount(0);
+  await expect(alice.page.locator('#rooms > li')).toHaveCount(0);
   await expect(status(bob.page)).toContainText('Waiting for the other person');
 });
 
@@ -87,8 +87,8 @@ test('a closed tab can be picked up from the list', async ({ person }) => {
   await alice.page.close();
   await expect(status(bob.page)).toContainText('Waiting');
   const page = await openTab(alice.context);
-  await expect(page.getByRole('listitem')).toContainText('not verified');
-  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.locator('#rooms > li')).toContainText('not verified');
+  await page.locator('#rooms > li').getByRole('button').click();
   await expect(status(bob.page)).toContainText(OPEN);
 });
 
@@ -142,7 +142,7 @@ test('a stranger can not make the alarm go away by leaving', async ({ person }) 
   await expect(alice.page.getByRole('alert')).toContainText('Someone else was in this chat');
   await alice.page.reload();
   await expect(alice.page.getByRole('alert')).toContainText('Someone else was in this chat');
-  await bob.page.getByRole('listitem').getByRole('button').click();
+  await bob.page.locator('#rooms > li').getByRole('button').click();
   await expect(status(alice.page)).toHaveText('Connected, verified');
   await expect(alice.page.getByRole('alert')).toContainText('Someone else was in this chat');
   await button(alice.page, 'I have read this').click();
@@ -217,7 +217,7 @@ test('a chat that can not be saved is not started, and says so', async ({ person
 test('the back to all chats button leaves the chat but keeps it', async ({ person }) => {
   const { alice, bob } = await together(person);
   await button(alice.page, 'All chats').click();
-  await expect(alice.page.getByRole('listitem')).toHaveCount(1);
+  await expect(alice.page.locator('#rooms > li')).toHaveCount(1);
   await expect(status(bob.page)).toContainText('Waiting');
 });
 
@@ -237,13 +237,13 @@ test('numbers that do not match are not forgotten when removing the chat fails',
   await alice.page.reload(); // nor after a reload
   await expect(alice.page.getByRole('alert')).toContainText('did not match');
   await expect(button(alice.page, 'Start a chat')).toBeVisible();
-  await expect(alice.page.getByRole('listitem')).toHaveCount(0);
+  await expect(alice.page.locator('#rooms > li')).toHaveCount(0);
   await alice.page.evaluate(() => { sessionStorage.broken = 'no'; });
   await alice.page.reload(); // now it can be removed
   await expect(alice.page.getByRole('alert')).toContainText('did not match');
   await alice.page.reload();
   await expect(alice.page.getByRole('alert')).toBeHidden();
-  await expect(alice.page.getByRole('listitem')).toHaveCount(0);
+  await expect(alice.page.locator('#rooms > li')).toHaveCount(0);
 });
 
 test('no part of a link is left in the page after ending or forgetting', async ({ person }) => {
@@ -328,10 +328,10 @@ test('forgetting this device in one tab ends the chat in another at once', async
 test('comparing in one tab shows in the list of another at once', async ({ person }) => {
   const { alice } = await together(person);
   const second = await openTab(alice.context);
-  await expect(second.getByRole('listitem')).toContainText('not verified');
+  await expect(second.locator('#rooms > li')).toContainText('not verified');
   await number(alice.page);
   await match(alice.page);
-  await expect(second.getByRole('listitem')).toHaveText(/, verified/);
+  await expect(second.locator('#rooms > li')).toHaveText(/, verified/);
 });
 
 test('a relay restart or lost network reconnects by itself', async ({ person }) => {

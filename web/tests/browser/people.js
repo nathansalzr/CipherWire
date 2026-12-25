@@ -1,7 +1,8 @@
 import { test as base, expect } from '@playwright/test';
+import { PORTS } from './ports.js';
 
 // For the tests of the page: two or more people, each with their own browser profile, on the page as it is built.
-export const site = 'http://localhost:5176';
+export const site = `http://localhost:${PORTS.site}`;
 export const test = base.extend({
   // Gives new people: { page, context, problems }
   person: async ({ browser }, use) => {

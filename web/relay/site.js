@@ -1,6 +1,7 @@
 // The page's files and the headers every answer carries.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -25,7 +26,10 @@ export function loadFiles(folder) {
     if (!type) throw new Error(`no content type for ${address}`);
     // Built files have a hash of their content in the name, so they never change.
     const cache = address.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
-    files.set(address === '/index.html' ? '/' : address, { type, cache, body: readFileSync(full) });
+    const body = readFileSync(full);
+    // Compressed once, here. Only files that are the same for everyone, so sizes give nothing away.
+    const gzip = /^text|svg/.test(type) ? gzipSync(body, { level: 9 }) : null;
+    files.set(address === '/index.html' ? '/' : address, { type, cache, body, gzip });
   }
   if (!files.has('/')) throw new Error('index.html is missing');
   return files;
@@ -59,6 +63,9 @@ export function securityHeaders(publicOrigin) {
   };
 }
 
+// "gzip;q=0" means no.
+const takesGzip = (accepted = '') => accepted.split(',').some((one) => /^\s*gzip\s*(;\s*q=(1|0\.\d*[1-9]).*)?$/i.test(one));
+
 export function siteHandler({ files, headers, publicOrigin }) {
   const { host } = new URL(publicOrigin);
   return (request, response) => {
@@ -72,6 +79,8 @@ export function siteHandler({ files, headers, publicOrigin }) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return answer(405, { Allow: 'GET, HEAD' });
     const file = files.get(address);
     if (!file) return answer(404);
-    return answer(200, { 'Content-Type': file.type, 'Cache-Control': file.cache }, file.body);
+    const about = { 'Content-Type': file.type, 'Cache-Control': file.cache, ...(file.gzip && { Vary: 'Accept-Encoding' }) };
+    if (file.gzip && takesGzip(request.headers['accept-encoding'])) return answer(200, { ...about, 'Content-Encoding': 'gzip' }, file.gzip);
+    return answer(200, about, file.body);
   };
 }

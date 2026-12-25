@@ -30,6 +30,10 @@
         <circle cx="16" cy="16" r="6.5" class="bulb" />
         <circle cx="14" cy="13.5" r="1.8" fill="#fff" opacity="0.55" />
       </symbol>
+      <g id="capsule">
+        <rect x="-14" y="-7.5" width="28" height="15" rx="7.5" class="shell" />
+        <path d="M-5-7.5v15M5-7.5v15" class="shell" />
+      </g>
       <g id="plug">
         <g class="plug-side">
           <path d="M-3.5-9V-23q3.5-7 7 0V-9z" fill="url(#metal)" />
@@ -77,6 +81,57 @@
           </div>
           <svg class="line-layer" aria-hidden="true"></svg>
         </div>
+
+        <section class="story" id="story" aria-labelledby="story-title">
+          <h2 id="story-title">How it keeps the operator out</h2>
+          <div class="stage" data-step="0" aria-hidden="true">
+            <!-- One picture, whose parts come and go with the steps: see [data-step] in style.css. -->
+            <svg viewBox="0 0 480 300">
+              <use href="#lamp" x="54" y="26" width="32" height="32" class="lamp on" />
+              <use href="#lamp" x="394" y="26" width="32" height="32" class="lamp sam" />
+              <use href="#jack" x="48" y="62" width="44" height="44" />
+              <use href="#jack" x="388" y="62" width="44" height="44" />
+              <g class="cord s0 s1 s2">
+                <path class="cord-edge" d="M70 84C120 250 360 250 410 84" /><path class="cord-body" d="M70 84C120 250 360 250 410 84" /><path class="cord-weave" d="M70 84C120 250 360 250 410 84" />
+              </g>
+              <g class="s3">
+                <use href="#jack" x="158" y="148" width="44" height="44" /><use href="#jack" x="278" y="148" width="44" height="44" />
+              </g>
+              <g class="cord s3">
+                <path class="cord-edge" d="M70 84C75 230 165 250 180 170" /><path class="cord-body" d="M70 84C75 230 165 250 180 170" /><path class="cord-weave" d="M70 84C75 230 165 250 180 170" />
+                <path class="cord-edge" d="M410 84C405 230 315 250 300 170" /><path class="cord-body" d="M410 84C405 230 315 250 300 170" /><path class="cord-weave" d="M410 84C405 230 315 250 300 170" />
+              </g>
+              <circle class="ring s0 s1 s2" cx="240" cy="208" r="34" />
+              <g class="paper s0"><rect x="170" y="186" width="140" height="44" rx="3" /><text x="240" y="214">Meet at noon</text></g>
+              <g class="capsule s1"><rect x="185" y="188" width="110" height="40" rx="20" /><path d="M222 188v40M258 188v40" /></g>
+              <g class="capsule s2"><path d="M318 176h-22l-20 4a20 20 0 0 0 4 40l22 2 6-14-8-10z" /><path d="M336 172l-6 14 8 10-6 16 26-6a20 20 0 0 0-2-38z" /></g>
+              <g class="plates s3"><path d="M128 30h104l-10 14 12 14-12 14 10 14H128z" /><path d="M352 30H248l14 9-14 14 14 18-14 15h104z" /><text x="176" y="65">48213</text><text x="308" y="65">90155</text></g>
+              <text class="who" x="70" y="18">You</text><text class="who" x="410" y="18">Sam</text><text class="who" x="240" y="276">The operator</text>
+            </svg>
+          </div>
+          <ol class="steps" role="list">
+            <li>
+              <h3>An ordinary message can be read</h3>
+              <p>On a line without encryption, whoever connects it can read along and write everything down.</p>
+              <p class="wire"><span>The operator sees</span> Meet at noon</p>
+            </li>
+            <li>
+              <h3>Here it is sealed before it leaves</h3>
+              <p>Your browser encrypts the message, and only the other person's browser can open it. The line below is real: your browser encrypted “Meet at noon” when you opened this page.</p>
+              <p class="wire"><span>The operator sees</span> <span id="sealed" class="code"></span></p>
+            </li>
+            <li>
+              <h3>Changing it breaks the seal</h3>
+              <p>Below is the same line with one small change, as an operator could make. Your browser just tried to open it, and refused. In a chat, Sam's browser would do the same: it shows a warning instead of the message and ends the connection.</p>
+              <p class="wire"><span>The operator sends</span> <span id="altered" class="code"></span></p>
+            </li>
+            <li>
+              <h3>An impostor gives different numbers</h3>
+              <p>Every chat has safety numbers, the same on both screens. An operator who also gets hold of your invite link could sit in between, as Sam to you and as you to Sam. Then the numbers differ. So read them to each other on a call.</p>
+              <p class="wire"><span>For example, you see</span> 48213 07764 … <span>and Sam sees</span> 90155 33820 …</p>
+            </li>
+          </ol>
+        </section>
 
         <div class="about">
           <section>
