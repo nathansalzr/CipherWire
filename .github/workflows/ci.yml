@@ -35,3 +35,33 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
+
+  # The browser app. Nothing here has to differ between systems, so one is enough.
+  web:
+    runs-on: ubuntu-latest
+    # a stuck browser should not run for hours
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the packages installed below have no business with the repository's token
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # packages may not run their own code while being installed
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser
