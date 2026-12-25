@@ -148,6 +148,8 @@ What it adds to the course version:
 - **The handshake is a published one,** `Noise_XXpsk3_25519_AESGCM_SHA256`, tested byte for byte against a vector from another implementation.
 - **A changed key blocks the chat.** The side that notices can't send, and doesn't see new messages, until that person confirms the numbers match.
 - **No accounts, and no database on the server.** Messages are only in the two open pages.
+- **The start page explains it in four steps,** beside a telephone switchboard. The encrypted line it shows is real, made by your browser when the page opens.
+- **The switchboard is in 3D where that works well.** Without a graphics card, on a slow device, or if you asked for less motion or to save data, a flat drawing takes its place. The 3D code is never loaded where a chat is open.
 
 **Run it on your own computer.** You need [Node](https://nodejs.org) 24 or newer. From the repository's folder:
 
@@ -157,9 +159,9 @@ npm ci --ignore-scripts
 npm start
 ```
 
-It prints `CipherWire is running at http://localhost:8080`. Press **Start a chat**, copy the invite link, open it in a private window or another browser, and press **Join the chat** there. Only your own computer can reach it, and Ctrl+C stops it. If port 8080 is taken, set `PORT` to another number.
+It prints `CipherWire is running at http://localhost:24743`. Press **Start a chat**, copy the invite link, open it in a private window or another browser, and press **Join the chat** there. Only your own computer can reach it, and Ctrl+C stops it. If port 24743 is taken, set `PORT` to another number.
 
-**Its limits:** anyone with the link can try to join, so compare the safety numbers on a call. You also have to trust the site that serves the page. It has not been independently audited: if your safety depends on a private chat, use [Signal](https://signal.org).
+**Its limits:** anyone with the link can try to join, so compare the safety numbers on a call, all twelve groups. You also have to trust the site that serves the page. It has not been independently audited: if your safety depends on a private chat, use [Signal](https://signal.org).
 
 | Read more | What's in it |
 |---|---|
@@ -188,7 +190,10 @@ For the browser version, in `web/`: `npm run lint`, `npm test` and `npm run test
 
 - More than 300 unit tests cover the handshake, the relay's limits, and a hostile relay that alters, repeats, holds back and swaps things.
 - Browser tests hold whole chats in Chromium, Firefox and WebKit, the engine behind Safari. They need a one-time download, described in the [developer notes](web/README.md#run-the-checks).
-- GitHub Actions runs all of this on Ubuntu for each pull request and for pushes to `main`.
+- An installed Brave can be added as a fourth browser. This is optional, and the automatic checks don't use it.
+- GitHub Actions runs the rest on Ubuntu for each pull request and for pushes to `main`.
+
+The [Attack Lab](lab/README.md) has its own tests, which GitHub Actions runs on Ubuntu too.
 
 ## Limitations
 
@@ -224,6 +229,7 @@ e2ee_chat/
   webclient.py      local browser view
 tests/              pytest suite for e2ee_chat/
 web/                the browser version: page, relay and their tests
+lab/                the Attack Lab: the course version's attacks, live on a private page
 docs/               specifications, threat models and guides
 ```
 
@@ -232,6 +238,7 @@ docs/               specifications, threat models and guides
 | [Protocol](docs/protocol.md) | Wire format, handshake and message types of the course version |
 | [Security story](docs/security-story.md) | Threat model of the course version, and what each stage proves |
 | [Browser protocol](docs/protocol-v2.md) and [threat model](docs/threat-model.md) | The same for the browser version |
+| [Attack Lab](lab/README.md) | Running it, how the course code is contained, and its limits |
 | [Demo guide](docs/demo-guide.md) | Every command, what you should see, and real-world parallels |
 | [Two-machine setup](docs/two-machine-setup.md) | Chatting between two laptops |
 | [Development log](docs/development-log.md) | What was built, what broke and how it was fixed |
