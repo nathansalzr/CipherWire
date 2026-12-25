@@ -12,7 +12,7 @@ How two browsers in `web/` set up and hold an encrypted chat. It is written so y
 | Handshake | `Noise_XXpsk3_25519_AESGCM_SHA256`, from the [Noise specification](https://noiseprotocol.org/noise.html), revision 34 | [`noise.js`](../web/client/crypto/noise.js) |
 | Key agreement | X25519 | [`x25519.js`](../web/client/crypto/x25519.js) |
 | Encryption | AES-256-GCM, one key per direction, counted nonces | [`noise.js`](../web/client/crypto/noise.js) |
-| Hash and key derivation | SHA-256, HMAC-SHA256, HKDF-SHA256. Safety numbers use SHA-512 | [`noise.js`](../web/client/crypto/noise.js), [`room.js`](../web/client/crypto/room.js) |
+| Hash and key derivation | SHA-256, HMAC-SHA256, HKDF-SHA256. Safety numbers use SHA-512 | [`noise.js`](../web/client/crypto/noise.js), [`room.js`](../web/client/crypto/room.js), [`safety-number.js`](../web/client/trust/safety-number.js) |
 | Protocol name | `cipherwire v2`, part of the handshake and of every value derived from a room secret or an identity key | [`protocol.js`](../web/shared/protocol.js) |
 | Negotiation | None. One pattern, one curve, one cipher | |
 
@@ -23,9 +23,9 @@ How two browsers in `web/` set up and hold an encrypted chat. It is written so y
 
 | Name | What it is | Who has it | How long it lasts |
 |---|---|---|---|
-| Room secret | 32 random bytes | Everyone with the invite link | Until the chat is ended or the browser's data is removed |
-| Room id | 16 bytes derived from the secret, written as 32 hex digits | Both browsers and the relay | As long as the secret |
-| Room key | 32 bytes derived from the secret | Both browsers | As long as the secret |
+| Room secret | 32 random bytes | Everyone with the invite link | In a browser, until the chat is ended there or its data is removed. The link itself keeps working elsewhere |
+| Room id | 16 bytes derived from the secret, written as 32 hex digits | Everyone with the link, and the relay | As long as the secret. A browser keeps the id of an ended chat as a mark, until its data is removed |
+| Room key | 32 bytes derived from the secret | Everyone with the link | As long as the secret |
 | Identity key | X25519 key pair, one per browser profile | Private half: that browser. Public half: the people it chats with | Until the browser's data is removed |
 | Ephemeral key | X25519 key pair | Private half: that browser | One handshake |
 | Message keys | Two AES-256 keys, one per direction | Both browsers | One connection |
@@ -42,9 +42,9 @@ Code: [`invite.js`](../web/client/chat/invite.js), [`room.js`](../web/client/cry
 
 - **The secret comes after the `#`** because browsers don't send that part of an address to the server.
 - **One secret has one spelling.** 43 characters hold two bits more than 32 bytes need. A link where those bits aren't zero is refused.
-- **The page takes the secret out of the address bar** before it does anything else, and joins only after a click.
+- **The page takes the secret out of the address bar** before it does anything else. It joins a new room only after a click. A room this browser already has opens directly.
 
-Two values are derived from the secret with HKDF-SHA256 and an empty salt:
+Two values are derived from the secret with HKDF-SHA256 and an empty salt. All texts in this document, such as the `info` texts, are used as UTF-8.
 
 | Value | `info` text | Length |
 |---|---|---|
@@ -52,7 +52,7 @@ Two values are derived from the secret with HKDF-SHA256 and an empty salt:
 | Room key | `cipherwire v2 room key` | 32 bytes |
 
 - **Why two values:** the relay needs something to match two browsers by. It gets the id, and can't work out the secret or the room key from it.
-- **To check your own implementation:** the secret `00 01 02 … 1f` gives the id `6a611f0bad61b80867269f9353a41dc5`.
+- **To check your own implementation:** the secret `00 01 02 … 1f` gives the id `6a611f0bad61b80867269f9353a41dc5` and the room key `168a832048b0fefb483643422973bc7945e405cc0ed4496436d222d254cf07b3`.
 
 ## 3. Talking to the relay
 
@@ -68,6 +68,8 @@ Code: [`relay-messages.js`](../web/shared/relay-messages.js), [`relay-link.js`](
 - **When one side leaves, the relay closes the other side too.** Both connect again and do a new handshake, so nothing meant for the first partner can reach the next one.
 - **The relay isn't trusted with any of this.** It could lie about who is the initiator, pair the wrong people or change frames. The handshake and message checks below are what catch that.
 
+These are the codes the relay chooses itself:
+
 | Close code | Meaning |
 |---|---|
 | 1001 | The relay is stopping |
@@ -77,6 +79,10 @@ Code: [`relay-messages.js`](../web/shared/relay-messages.js), [`relay-link.js`](
 | 4003 | Too many messages or joins |
 | 4004 | Too slow to join or to finish the handshake |
 | 4005 | Nothing was said for 60 minutes |
+
+- A frame that is too big or malformed is closed by the WebSocket library with a standard code, such as 1009.
+- A connection that is dead or stuck is cut without a code.
+- A connection the relay doesn't accept at all usually gets an HTTP error instead, such as 403, 404, 429 or 503.
 
 ## 4. Handshake
 
@@ -100,6 +106,8 @@ sequenceDiagram
 ```
 
 The letters are Noise's: `e` is an ephemeral public key, `s` an identity public key, and pairs such as `es` are an X25519 result of two of them (initiator's key first).
+
+This page doesn't repeat the Noise rules. How each letter is mixed in, the nonces and associated data inside the handshake, and which final key belongs to which side are in the specification, mainly sections 4, 5, 7, 9 and 12.
 
 **Inputs**
 
@@ -157,15 +165,17 @@ Every frame after message 3 is one AES-256-GCM ciphertext with its 16-byte tag. 
 - **Nonce:** 32 zero bits, then a 64-bit big-endian counter. It starts at 0 for each direction and connection and is never sent. Both sides count.
 - **Associated data:** empty for messages. Direction, room, version and identities are already bound in, because the keys come out of the handshake.
 - **What counting catches:** an altered, repeated, reordered or reflected frame doesn't decrypt, and neither does the frame after a missing one. The receiver ends the connection, and the page says so.
+- **The receiver is less strict than the sender.** It doesn't check that the padding is zero, that the size is a multiple of 256, or that `CONFIRM` is empty. Only someone who has the message keys could send anything else.
 - **Padding:** a text of up to 253 bytes gives a 272-byte frame, the same as a confirmation. The longest text gives 12,048 bytes. Short and long texts can still be told apart.
 - **Limits:** frames over 16 KB are refused by both the page and the relay. A cipher stops after 2³² messages instead of repeating a nonce.
-- **Malformed content ends the connection:** an unknown kind, a wrong length, invalid UTF-8, or a confirmation that is impossible or says nothing new.
+- **Malformed content ends the connection:** an unknown or misplaced kind, a length that doesn't fit in the frame, invalid UTF-8, a text that is too long, or a confirmation that is impossible or says nothing new.
 
 **Delivery**
 
-- A message says "Sent" once it has been handed over for sending, and "Delivered" only after the other page has confirmed, encrypted, that it was shown.
-- If arrival isn't confirmed within 15 seconds, the page ends the connection and marks the message "May not have been delivered". This is how a relay that holds back the last message is noticed.
-- Such a message isn't sent again by itself, because it might arrive twice.
+- A message says "Sent" once it has been handed over for sending, and "Delivered" only after the other page has confirmed, encrypted, that it was shown. In between it can say "Arrived, but held back until they compare safety numbers".
+- If the arrival of a message is unconfirmed and no new confirmation comes for 15 seconds, the sender's page ends the connection. This is how a relay that holds back the last message is noticed. Shorter delays aren't, and the recipient isn't told that something is missing.
+- Messages not yet confirmed as shown when a connection ends, for any reason, are marked "May not have been delivered".
+- They aren't sent again by themselves, because they might arrive twice.
 
 ## 6. New keys for every connection
 
@@ -183,7 +193,9 @@ The link proves that the other side has the link, not who they are. Comparing th
 1. Sort the two public identity keys as bytes, lowest first.
 2. Compute SHA-512 over the text `cipherwire v2 safety number`, followed by the two keys.
 3. Take the first 60 bytes as 12 groups of 5 bytes.
-4. Read each group as a big-endian number, take it modulo 100,000 and write it with five digits.
+4. Read each group as a big-endian number, take it modulo 100,000 and write it with five digits. The groups are shown with spaces between them.
+
+Known answers are in the [tests](../web/client/trust/safety-number.test.js).
 
 - **Both people see the same 60 digits,** because the order of the keys doesn't depend on who is asking.
 - **They have to be compared outside the chat,** on a call or in person. Someone in the middle who has the link can hold a separate chat with each side, and could change numbers sent in the chat.
@@ -213,27 +225,28 @@ stateDiagram-v2
 |---|---|---|
 | Connected, not verified | Yes, next to a prompt to compare | Yes |
 | Connected, verified | Yes | Yes |
-| Key changed | No | No. Up to 100 are held back until you compare |
+| Key changed | No | No. Up to 100 are held back until you compare. They are thrown away if the connection ends first, and one more than 100 ends it |
 
-- **A changed key can only be accepted by comparing.** There is no "accept anyway" button.
+- **A changed key can only be accepted by saying that the numbers match.** There is no "accept anyway" button. The page can't tell whether you really compared.
 - **"They match" accepts exactly the key that was on screen.** The page passes that key along. If another one has connected since, nothing is saved.
 - **If the remembered key comes back,** the chat works again in its earlier state, and a warning that someone else was there stays until you have read it.
 - **"Verified" belongs to one room, one key of theirs and one key of yours.** It isn't carried to other rooms: someone you verified in one room could get hold of another room's link.
-- **Each side verifies for itself.** Pressing "They match" isn't sent to the other person.
+- **Each side verifies for itself.** Pressing "They match" isn't sent to the other person. They may still notice: messages of theirs that were held back change to "Delivered", and you can write to them again.
 - **An ended chat can't be opened again** with the same link in the same browser. The secret is deleted and a mark stays. Removing all data with "Forget this device" removes that mark too.
 
 ## 9. What the browser stores
 
 Code: [`store.js`](../web/client/trust/store.js), [`identity.js`](../web/client/trust/identity.js)
 
-Everything is in IndexedDB, in a database called `cipherwire`.
+Everything lasting is in the browser's own storage, IndexedDB, under the name `cipherwire`. The tab's history entry also holds the room id, and the invite's secret until you press **Join the chat**.
 
 | Stored | Form |
 |---|---|
 | Identity private key, browser with its own X25519 | A key object that page code can use but can't export |
-| Identity private key, older browser | Encrypted with AES-256-GCM under a key that can't be exported. Page code can see the private key while it is in use |
+| Identity private key, older browser | Encrypted with AES-256-GCM. The key for that can't be exported but is stored next to it, so page code can still decrypt and read the private key |
 | Room secrets | Readable, so a reload can rejoin |
-| Remembered and verified public keys, your private names for people | Readable |
+| For each chat: the remembered key, the last key seen, your own key at the time of comparing, the private name, the start time, and whether someone else was there | Readable |
+| For an ended chat: its room id and a mark that it ended | Readable |
 | Messages | Not stored. They are only in the open page |
 
 - **Which X25519 is used** is decided by trying the browser's own version on a known answer, not by the browser's name. Otherwise the page downloads the fallback, [`@noble/curves`](https://github.com/paulmillr/noble-curves). The protocol is the same with both.
@@ -242,4 +255,4 @@ Everything is in IndexedDB, in a database called `cipherwire`.
 ## 10. Changing the protocol
 
 - Any change to the bytes on the wire needs a new name in [`protocol.js`](../web/shared/protocol.js).
-- **Two versions don't meet by accident.** The name is part of the room id, so pages with different names look for different rooms and keep waiting. If a relay pairs them anyway, the handshake fails, because the name is in the prologue too.
+- **Two versions don't meet by accident.** The name is part of the room id, so two pages with different names that open the same link look for different rooms and keep waiting. Rooms saved under an old name no longer open. If a relay pairs two such pages anyway, the handshake fails, because the name is in the prologue too.

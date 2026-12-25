@@ -10,7 +10,7 @@ Every stage runs from the same code behind a `--mode` flag, so you can compare t
 
 It began as a CECS 378 team project called **E2EE Chat**, which is why the Python package is named `e2ee_chat`.
 
-**New: a [browser version](#the-browser-version).** Two people open a link and chat, encrypted in the browser. It closes the main gaps the course version leaves open.
+**New: a [browser version](#the-browser-version).** Two people open a link and chat, encrypted in the browser. It adds what the course version lacks: forward secrecy, replay protection, and a handshake that a key-swapping relay can't complete.
 
 > **The attacker is a feature.** [`e2ee_chat/mitm.py`](e2ee_chat/mitm.py) is a deliberate teaching tool. It speaks only this app's protocol, and clients have to be pointed at it on purpose. See [Ethics](#ethics).
 
@@ -128,11 +128,11 @@ There is also a local browser window for each participant: `python -m e2ee_chat.
 
 ## The browser version
 
-A later project of its own, in [`web/`](web): an end-to-end encrypted chat for two people, with nothing to install but a browser. It is written in JavaScript, and the server is a small Node relay that passes on frames it can't read.
+A later project of its own, in [`web/`](web): an end-to-end encrypted chat for two people. The people chatting need only a browser. It isn't hosted anywhere yet, so to try it you run it yourself. It is written in JavaScript, and the server is a small Node relay that passes on frames it can't read.
 
 ```mermaid
 flowchart LR
-    A["Browser A<br/>keys and messages"] <-- "encrypted frames" --> R["Relay<br/>sees a room id, sizes and times"]
+    A["Browser A<br/>keys and messages"] <-- "encrypted frames" --> R["Relay<br/>sees a room id, addresses,<br/>sizes and times"]
     R <-- "encrypted frames" --> B["Browser B<br/>keys and messages"]
 ```
 
@@ -140,14 +140,14 @@ What it adds to the course version:
 
 | The course version | The browser version |
 |---|---|
-| A relay can swap keys, and only fingerprints show it | The invite link holds a secret that the relay never gets. Without it, swapped keys can't complete the handshake |
+| A relay can swap keys at first contact, and only comparing fingerprints shows it | The invite link holds a secret that the relay never gets. Without it, swapped keys can't complete the handshake |
 | Long-lived keys: no forward secrecy | New temporary keys for every connection |
 | No replay protection | Messages are counted, so a repeated, missing or reordered one ends the connection |
 | Two fingerprints to compare | One 60-digit safety number, the same on both sides |
 
 - **The handshake is a published one,** `Noise_XXpsk3_25519_AESGCM_SHA256`, tested byte for byte against a vector from another implementation.
-- **A changed key blocks the chat** in both directions until the two people compare numbers.
-- **No accounts and no database.** Messages are only in the two open pages.
+- **A changed key blocks the chat.** The side that notices can't send, and doesn't see new messages, until that person confirms the numbers match.
+- **No accounts, and no database on the server.** Messages are only in the two open pages.
 
 **Run it on your own computer.** You need [Node](https://nodejs.org) 24 or newer. From the repository's folder:
 
@@ -157,7 +157,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-It prints `CipherWire is running at http://localhost:8080`. Press **Start a chat**, copy the invite link and open it in a private window or another browser. Only your own computer can reach it, and Ctrl+C stops it.
+It prints `CipherWire is running at http://localhost:8080`. Press **Start a chat**, copy the invite link, open it in a private window or another browser, and press **Join the chat** there. Only your own computer can reach it, and Ctrl+C stops it. If port 8080 is taken, set `PORT` to another number.
 
 **Its limits:** anyone with the link can try to join, so compare the safety numbers on a call. You also have to trust the site that serves the page. It has not been independently audited: if your safety depends on a private chat, use [Signal](https://signal.org).
 
@@ -239,7 +239,7 @@ docs/               specifications, threat models and guides
 
 ## Team
 
-Built by four students for CECS 378 at California State University, Long Beach, Fall 2026.
+The course version was built by four students for CECS 378 at California State University, Long Beach, Fall 2026. The browser version grew out of it and is a later project of its own.
 
 - **Nathan Salazar** ([@nathansalzr](https://github.com/nathansalzr)): project manager; relay, client, protocol, cryptography, key pinning, web view, tests and CI
 - **Vishank Chauhan** ([@vishank19504](https://github.com/vishank19504)): first version of the interception proxy, and the first interception run and evidence

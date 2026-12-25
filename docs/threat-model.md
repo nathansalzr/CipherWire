@@ -51,12 +51,12 @@ flowchart LR
 
 | Attacker | What they try | What happens |
 |---|---|---|
-| Someone listening on the network, or a relay that reads along | Read messages | They see only encrypted frames |
+| Someone listening on the network, or a relay that reads along | Read messages | They can't. What they do see is [listed below](#what-the-server-can-see) |
 | A relay that interferes | Swap keys during the handshake | The handshake needs the room key, which the relay never gets. The chat never opens |
 | | Alter, repeat, reorder or replay messages | The frame doesn't decrypt. The connection ends with a warning, and the message isn't shown |
-| | Drop messages or hold them back | Noticed at the next message, or when arrival isn't confirmed within 15 seconds |
+| | Drop messages or hold them back | Noticed at the next message, or by the sender when 15 seconds pass without a new confirmation. Shorter delays aren't noticed |
 | | Push the chat to weaker encryption | There is no weaker mode |
-| Someone who got the link | Join before the right person | The chat opens as "not verified". Comparing numbers shows a difference |
+| Someone who got the link | Join before the right person | The chat opens as "not verified". The right person hears "line busy" and has no number to compare |
 | | Join later, in the other person's place | Their key differs from the remembered one. Sending is blocked and what they write is held back |
 | | Sit in between, together with the relay | Each side gets a different safety number, which only comparing shows |
 | Someone who recorded traffic and steals the keys later | Decrypt the recording | Each connection used temporary keys that are gone |
@@ -70,7 +70,8 @@ flowchart LR
 | Information | Seen by the server | Kept by the app's server |
 |---|---|---|
 | Message text, room secret, private keys, names you give people | No | No |
-| Safety numbers, and whether you verified | No | No |
+| Whether you verified someone | No | No |
+| Safety numbers | Not by this server. A changed one that learned both public keys could compute them, but they aren't secret | No |
 | Room id | Yes. It stays the same, so the server can tell when the same chat comes back | In memory, while someone is in the room |
 | When each side is connected and when frames are sent | Yes | Times for its limits, in memory |
 | Size of frames | Yes, in steps of 256 bytes | No |
@@ -78,7 +79,7 @@ flowchart LR
 | What browsers send with any request, such as browser type | Yes | No |
 | Totals: connections, pairs, frames, errors, refusals, reasons for ending | Yes | Printed as plain counts, without ids or addresses |
 
-- **There is no database, account or tracking,** and the page loads nothing from other sites.
+- **There is no database on the server, no account and no tracking,** and the page loads nothing from other sites.
 - **A server can do more than this one does.** The right-hand column describes this code. Someone who runs a changed relay could keep everything in the middle column. So could the company that hosts it, or a proxy in front of it.
 - **A changed relay can learn a little more by interfering:** it can pretend to be the other person and learn your public identity key before the handshake fails. With that it could tell that two chats belong to the same browser. It learns no message and no private key.
 
@@ -87,7 +88,7 @@ flowchart LR
 **Trusting the page**
 
 - Every visit loads the code from the site. Whoever controls the site, its hosting or this repository could ship a version that leaks keys, and you would probably not notice.
-- This is the main difference from an installed app, and encryption can't fix it. What reduces the risk: open code, three small runtime packages with exact versions, and a policy that lets the page run scripts only from its own site.
+- This is the main difference from an installed app, and encryption can't fix it. What reduces the risk: open code, few packages with exact versions (`@noble/curves`, `ws`, and one that the first needs), and a policy that lets the page run scripts only from its own site.
 
 **Knowing who is there**
 
@@ -99,7 +100,7 @@ flowchart LR
 
 - Malware, a harmful browser extension or a person at your unlocked device can read what you can read.
 - Room secrets and remembered keys are stored readable in the browser, so a reload can rejoin the chat.
-- In browsers with their own X25519, page code can't export the identity private key, but it can use it. In older browsers the key is stored encrypted, but page code can see it while it is in use.
+- In browsers with their own X25519, page code can't export the identity private key, but it can use it. In older browsers the key is stored encrypted, but page code can decrypt and read it.
 - Your browser may keep the invite link in its history, and may save text you typed but didn't send. The app you sent the link with still has it.
 
 **Encryption**
@@ -138,7 +139,7 @@ flowchart LR
 | Altered, repeated, reordered and replayed frames are refused | [`noise.test.js`](../web/client/crypto/noise.test.js), [`channel.test.js`](../web/client/crypto/channel.test.js) |
 | A hostile relay gets no text and no false "verified" | [`conversation.test.js`](../web/client/chat/conversation.test.js) |
 | Key changes block the chat, in real browsers | [`chat.spec.js`](../web/tests/browser/chat.spec.js) |
-| The secret never goes to the server | [`chat.spec.js`](../web/tests/browser/chat.spec.js) |
+| Joining with a link never sends the secret to the server | [`chat.spec.js`](../web/tests/browser/chat.spec.js) |
 | The relay's limits, and what it logs | [`relay.test.js`](../web/relay/relay.test.js), [`abuse.test.js`](../web/relay/abuse.test.js), [`start.test.js`](../web/relay/start.test.js) |
 | The page's policy, framing and other sites | [`relay.spec.js`](../web/tests/browser/relay.spec.js) |
 
