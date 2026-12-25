@@ -12,7 +12,7 @@ How two browsers in `web/` set up and hold an encrypted chat. It is written so y
 | Handshake | `Noise_XXpsk3_25519_AESGCM_SHA256`, from the [Noise specification](https://noiseprotocol.org/noise.html), revision 34 | [`noise.js`](../web/client/crypto/noise.js) |
 | Key agreement | X25519 | [`x25519.js`](../web/client/crypto/x25519.js) |
 | Encryption | AES-256-GCM, one key per direction, counted nonces | [`noise.js`](../web/client/crypto/noise.js) |
-| Hash and key derivation | SHA-256, HMAC-SHA256, HKDF-SHA256. Safety numbers use SHA-512 | [`noise.js`](../web/client/crypto/noise.js), [`room.js`](../web/client/crypto/room.js), [`safety-number.js`](../web/client/trust/safety-number.js) |
+| Hash and key derivation | SHA-256, HMAC-SHA256, HKDF-SHA256. Safety numbers use PBKDF2 with SHA-512 | [`noise.js`](../web/client/crypto/noise.js), [`room.js`](../web/client/crypto/room.js), [`safety-number.js`](../web/client/trust/safety-number.js) |
 | Protocol name | `cipherwire v2`, part of the handshake and of every value derived from a room secret or an identity key | [`protocol.js`](../web/shared/protocol.js) |
 | Negotiation | None. One pattern, one curve, one cipher | |
 
@@ -191,14 +191,16 @@ Code: [`safety-number.js`](../web/client/trust/safety-number.js)
 The link proves that the other side has the link, not who they are. Comparing the safety number closes that gap.
 
 1. Sort the two public identity keys as bytes, lowest first.
-2. Compute SHA-512 over the text `cipherwire v2 safety number`, followed by the two keys.
-3. Take the first 60 bytes as 12 groups of 5 bytes.
+2. Compute PBKDF2 with HMAC-SHA-512 and 50,000 rounds. The password is the two keys, one after the other (64 bytes). The salt is the text `cipherwire v2 safety number`. The result is 60 bytes.
+3. Split it into 12 groups of 5 bytes.
 4. Read each group as a big-endian number, take it modulo 100,000 and write it with five digits. The groups are shown with spaces between them.
 
-Known answers are in the [tests](../web/client/trust/safety-number.test.js).
+**To check your own implementation:** the keys `00 01 … 1f` and `20 21 … 3f` give `02048 15206 65478 22129 04547 87812 76941 94681 46297 95821 64276 33972`. More known answers are in the [tests](../web/client/trust/safety-number.test.js).
 
 - **Both people see the same 60 digits,** because the order of the keys doesn't depend on who is asking.
 - **They have to be compared outside the chat,** on a call or in person. Someone in the middle who has the link can hold a separate chat with each side, and could change numbers sent in the chat.
+- **All twelve groups have to be compared.** Someone in the middle picks their own keys, and can try many until a few groups happen to be the same on both sides. So a few groups that match prove nothing.
+- **The 50,000 rounds only raise the cost of each try.** They don't make a partial comparison safe. More rounds would help little, and a chat waits for them the first time it opens on a page.
 - **The number belongs to the two identity keys,** not to a room or a connection. It stays the same when you connect again.
 
 ## 8. Remembering keys, and key changes
@@ -233,12 +235,13 @@ stateDiagram-v2
 - **"Verified" belongs to one room, one key of theirs and one key of yours.** It isn't carried to other rooms: someone you verified in one room could get hold of another room's link.
 - **Each side verifies for itself.** Pressing "They match" isn't sent to the other person. They may still notice: messages of theirs that were held back change to "Delivered", and you can write to them again.
 - **An ended chat can't be opened again** with the same link in the same browser. The secret is deleted and a mark stays. Removing all data with "Forget this device" removes that mark too.
+- **A name isn't proof either.** The private name you give someone is shown as "not verified" until you have compared numbers, because someone else with the link may have come first. While a changed key blocks the chat, the label beside the line says "New key" instead.
 
 ## 9. What the browser stores
 
 Code: [`store.js`](../web/client/trust/store.js), [`identity.js`](../web/client/trust/identity.js)
 
-Everything lasting is in the browser's own storage, IndexedDB, under the name `cipherwire`. The tab's history entry also holds the room id, and the invite's secret until you press **Join the chat**.
+Everything lasting is in the browser's own storage, IndexedDB, under the name `cipherwire`. The tab's history entry also holds the room id, and the invite's secret until you press **Join the chat**. If 3D turned out to be too slow on this device, the tab remembers that until it is closed.
 
 | Stored | Form |
 |---|---|
@@ -255,4 +258,5 @@ Everything lasting is in the browser's own storage, IndexedDB, under the name `c
 ## 10. Changing the protocol
 
 - Any change to the bytes on the wire needs a new name in [`protocol.js`](../web/shared/protocol.js).
+- **The safety number is never sent, but both pages have to make it the same way.** Otherwise two honest people would see different numbers.
 - **Two versions don't meet by accident.** The name is part of the room id, so two pages with different names that open the same link look for different rooms and keep waiting. Rooms saved under an old name no longer open. If a relay pairs two such pages anyway, the handshake fails, because the name is in the prologue too.
