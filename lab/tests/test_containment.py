@@ -44,6 +44,15 @@ def temporary(folder) -> dict[str, str]:
     return dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(folder))
 
 
+def has_ipv6() -> bool:
+    try:
+        with socket.socket(socket.AF_INET6) as sock:
+            sock.bind(("::1", 0))
+    except OSError:
+        return False
+    return True
+
+
 def alive(pid: int) -> bool:
     if os.name == "nt":
         out = subprocess.run(
@@ -79,7 +88,11 @@ def listeners(pid: int) -> set[str]:
                 cells = row.split()
                 if cells[3] == "0A" and f"socket:[{cells[9]}]" in sockets:
                     address, port = cells[1].split(":")
-                    known = {"0100007F": "127.0.0.1", "00000000": "0.0.0.0"}
+                    known = {
+                        "0100007F": "127.0.0.1",
+                        "00000000": "0.0.0.0",
+                        "00000000000000000000000001000000": "[::1]",
+                    }
                     found.add(f"{known.get(address, address)}:{int(port, 16)}")
         return found
     out = subprocess.run(
@@ -111,7 +124,9 @@ async def test_port_scan_of_the_real_service_shows_one_port(tmp_path):
                 family = family_of(process.pid)
                 after = {a for pid in family for a in listeners(pid)}
         assert len(family) >= 2, "the course code was not found"
-        assert after == {"127.0.0.1:8093"}
+        # One port, on both addresses of this computer and on no other.
+        assert after - {"[::1]:8093"} == {"127.0.0.1:8093"}
+        assert ("[::1]:8093" in after) == has_ipv6()
     finally:
         process.kill()
         out, err = await process.communicate()
@@ -503,11 +518,14 @@ def test_the_lab_imports_nothing_from_the_chat_app_and_cannot_dial_out():
             root = name.split(".")[0]
             course = path.name == "course_run.py" and root == "e2ee_chat"
             assert root in sys.stdlib_module_names | {"aiohttp", "attack_lab"} or course, name
-            # Ways to open a connection. Only the fenced child has sockets at all.
+            # Ways to open a connection. Sockets are only in the fenced child and in the file
+            # that opens the lab's own port.
             assert root not in {"urllib", "http", "ftplib", "smtplib"} or name == "urllib.parse"
-            assert root != "socket" or path.name == "course_run.py"
+            assert root != "socket" or path.name in ("course_run.py", "listening.py")
         text = path.read_text("utf-8")
-        assert not re.search(r"ClientSession|open_connection|create_connection|importlib", text)
+        assert not re.search(
+            r"ClientSession|open_connection|create_connection|\.connect\(\(|importlib", text
+        )
 
 
 def test_no_setting_or_text_names_the_relay():
@@ -537,61 +555,87 @@ def test_the_chat_app_uses_nothing_from_the_lab():
         assert not re.search(r"attack_lab|[./]lab/", path.read_text("utf-8")), path
 
 
-def in_the_fence(code: str, tmp_path) -> str:
-    """Runs code behind the same fence as the course code."""
+def in_the_fence(code: str, folder, *loaded) -> str:
+    """Runs code behind the same fence as the course code. The modules in loaded are there
+    already, so that the call itself is judged and not only its import."""
     program = (
-        f"import sys, socket, os, subprocess\nsys.path.insert(0, {str(LAB)!r})\n"
-        "from attack_lab.course_run import fence\nports = set()\nfence(os.getcwd(), ports)\n"
-        f"try:\n  {code}\n  print('done')\nexcept PermissionError as e:\n  print('refused', e)\n"
+        f"import sys, socket, os\nsys.path.insert(0, {str(LAB)!r})\n"
+        + "".join(f"import {name}\n" for name in loaded)
+        + "from attack_lab.course_run import fence\nports = set()\nfence(os.getcwd(), ports)\n"
+        f"try:\n  {code}\n  print('done')\nexcept PermissionError as e:\n  print(e)\n"
     )
     result = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", program], cwd=tmp_path, capture_output=True, text=True,
+        [sys.executable, "-I", "-B", "-c", program], cwd=folder, capture_output=True, text=True,
         timeout=30,
     )  # fmt: skip
     assert result.stdout, result.stderr
-    return result.stdout.split()[0]
+    # The words matter: the system itself can refuse something too, and that proves nothing.
+    return "refused" if "the lab does not allow" in result.stdout else result.stdout.strip()
 
 
-@pytest.mark.parametrize(
-    "code",
-    [
-        "socket.create_connection(('192.0.2.1', 443), timeout=1)",
-        "socket.create_connection(('example.com', 443), timeout=1)",
-        "socket.socket().connect_ex(('192.0.2.1', 443))",
-        "socket.socket().bind(('0.0.0.0', 0))",
-        "socket.socket().bind(('', 0))",
-        "socket.socket(type=socket.SOCK_DGRAM).sendto(b'x', ('192.0.2.1', 53))",
-        "subprocess.run([sys.executable, '-V'])",
-        "os.system('echo x')",
-        "open('../outside.txt', 'w')",
-        "open('../outside.txt', 'x')",
-        "os.open('../outside.txt', os.O_RDWR | os.O_CREAT)",
-        "os.mkdir('../outside.txt')",
-        "os.remove('../there.txt')",
-        "os.truncate('../there.txt', 0)",
-        "open('mine.txt', 'w').close(); os.replace('mine.txt', '../outside.txt')",
-        "os.replace('../there.txt', 'mine.txt')",
-        "os.link('../there.txt', 'mine.txt')",
-        "os.chmod('../there.txt', 0o777)",
-        "import sqlite3; sqlite3.connect('../outside.txt')",
-        "import _overlapped",
-        "import ctypes",
-        "import _winapi; _winapi.CreateProcess(None, 'x', None, None, 0, 0, None, None, None)",
-    ],
-)
-def test_the_fence_refuses(code, tmp_path):
+REFUSED = [
+    ("socket.create_connection(('192.0.2.1', 443), timeout=1)",),
+    ("socket.create_connection(('example.com', 443), timeout=1)",),
+    ("socket.socket().connect_ex(('192.0.2.1', 443))",),
+    ("socket.socket(socket.AF_INET6).connect(('::1', 9))",),
+    ("socket.socket().bind(('0.0.0.0', 0))",),
+    ("socket.socket().bind(('', 0))",),
+    ("socket.socket(type=socket.SOCK_DGRAM).sendto(b'x', ('192.0.2.1', 53))",),
+    ("subprocess.run([sys.executable, '-V'])", "subprocess"),
+    ("os.system('echo x')",),
+    ("open('../outside.txt', 'w')",),
+    ("open('../outside.txt', 'x')",),
+    ("open('../there.txt').read()",),
+    ("os.open('../outside.txt', os.O_RDWR | os.O_CREAT)",),
+    ("os.mkdir('../outside.txt')",),
+    ("os.remove('../there.txt')",),
+    ("os.truncate('../there.txt', 0)",),
+    ("open('mine.txt', 'w').close(); os.replace('mine.txt', '../outside.txt')",),
+    ("os.replace('../there.txt', 'mine.txt')",),
+    ("os.link('../there.txt', 'mine.txt')",),
+    ("os.chmod('../there.txt', 0o777)",),
+    ("open('mine.txt', 'w').close(); shutil.copy2('mine.txt', '../outside.txt')", "shutil"),
+    ("open('mine.txt', 'w').close(); shutil.copyfile('mine.txt', '../outside.txt')", "shutil"),
+    ("sqlite3.connect('../outside.txt')", "sqlite3"),
+    ("import sqlite3",),
+    ("import ctypes",),
+    ("ctypes.CDLL('x')", "ctypes"),
+]
+if os.name == "nt":
+    KEY = r"r'Software\attack-lab-test'"
+    REFUSED += [
+        ("import _overlapped",),
+        ("_winapi.CreateProcess(None, 'x', None, None, 0, 0, None, None, None)", "_winapi"),
+        (f"winreg.CreateKey(winreg.HKEY_CURRENT_USER, {KEY})", "winreg"),
+        ("winreg.SetValueEx(winreg.HKEY_CURRENT_USER, 'attack-lab-test', 0, 1, 'x')", "winreg"),
+        (f"winreg.DeleteKey(winreg.HKEY_CURRENT_USER, {KEY})", "winreg"),
+    ]
+
+
+@pytest.mark.parametrize("case", REFUSED, ids=lambda case: case[0])
+def test_the_fence_refuses(case, tmp_path):
     home = tmp_path / "run"
     home.mkdir()
     (tmp_path / "there.txt").write_text("unchanged")
-    assert in_the_fence(code, home) == "refused"
+    assert in_the_fence(case[0], home, *case[1:]) == "refused"
     assert (tmp_path / "there.txt").read_text() == "unchanged"
     assert not (tmp_path / "outside.txt").exists()
+
+
+def test_the_fence_refuses_to_end_another_program(tmp_path):
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert in_the_fence(f"os.kill({other.pid}, 15)", tmp_path) == "refused"
+        assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
 
 
 def test_the_fence_allows_what_the_course_needs(tmp_path):
     ok = "s = socket.create_server(('127.0.0.1', 0)); p = s.getsockname()[1]; ports.add(p); "
     ok += "socket.create_connection(('127.0.0.1', p)).close(); open('x.txt', 'w').close()"
-    assert in_the_fence(ok, tmp_path) == "done"
+    assert in_the_fence(ok, tmp_path, "encodings.idna") == "done"
 
 
 def test_the_fence_stops_a_chat_on_this_same_computer(tmp_path):

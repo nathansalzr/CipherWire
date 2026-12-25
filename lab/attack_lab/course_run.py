@@ -24,77 +24,64 @@ MODES = {
     "swap-checked": (True, "swap-keys", True, True),
 }
 
-FORBIDDEN = (
-    "subprocess.Popen",
-    "_winapi.CreateProcess",
-    "os.system",
-    "os.exec",
-    "os.spawn",
-    "os.posix_spawn",
-    "os.fork",
-    "os.forkpty",
-    "os.startfile",
-    "sqlite3.connect",
-    "socket.sendto",
-    "socket.sendmsg",
-    "socket.gethostbyname",
-    "socket.gethostbyaddr",
-)
-# Ways around the events above, for whoever loads them late.
-FORBIDDEN_IMPORTS = {"_overlapped", "_winapi", "_posixsubprocess", "_ctypes", "ctypes"}
-# These change files. The value is how many of the first arguments are paths.
-CHANGES = {
-    "os.remove": 1,
-    "os.rename": 2,
-    "os.link": 2,
-    "os.symlink": 2,
-    "os.truncate": 1,
-    "os.mkdir": 1,
-    "os.rmdir": 1,
-    "os.chmod": 1,
-    "os.chown": 1,
-    "os.utime": 1,
+# What the course code may do once the fence is up. Everything else that Python reports to audit
+# hooks is refused, so a call nobody thought of is refused too.
+HARMLESS = {
+    "socket.__new__",
+    "_thread.start_new_thread",
+    "_thread.start_joinable_thread",
+    # Python's own housekeeping, different in each version
+    "builtins.id",
+    "sys._getframe",
+    "sys.excepthook",
+    "sys.unraisablehook",
 }
-WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
 def fence(folder: str, open_ports: set[int]) -> None:
-    """From now on: connections only to our own open ports, files only in our own folder.
+    """From now on: connections only to our own open ports, files only in our own folder,
+    and no new modules.
 
-    This is a second lock behind the design, which has no other address in it at all. It catches
-    ordinary Python calls. It is no jail for code that sets out to break it.
+    This is a second lock behind the design, which has no other address in it at all. It only
+    sees what Python reports. It is no jail for code that sets out to break it.
     """
     home = os.path.join(os.path.realpath(folder), "")
 
     def inside(path) -> bool:
-        if isinstance(path, int):
-            return True  # a file that is already open
         return os.path.realpath(os.fsdecode(path)).startswith(home)
 
-    def check(event: str, args: tuple) -> None:
+    def allowed(event: str, args: tuple) -> bool:
+        if event in HARMLESS:
+            return True
         if event == "socket.connect":
             address = args[1]
-            allowed = (
+            return (
                 isinstance(address, tuple) and address[0] == LOOPBACK and address[1] in open_ports
             )
-        elif event == "socket.bind":
-            allowed = isinstance(args[1], tuple) and args[1][0] == LOOPBACK
-        elif event == "socket.getaddrinfo":
-            allowed = args[0] == LOOPBACK
-        elif event == "open":
-            path, _, flags = args
-            writing = isinstance(flags, int) and flags & WRITING
-            allowed = not writing or inside(path)
-        elif event in CHANGES:
-            allowed = all(inside(path) for path in args[: CHANGES[event]])
-        elif event == "import":
-            allowed = args[0] not in FORBIDDEN_IMPORTS
-        else:
-            allowed = event not in FORBIDDEN and not event.startswith("ctypes.")
-        if not allowed:
+        if event == "socket.bind":
+            return isinstance(args[1], tuple) and args[1][0] == LOOPBACK
+        if event == "socket.getaddrinfo":
+            return args[0] == LOOPBACK
+        if event == "open":  # a number is a file that is already open
+            return isinstance(args[0], int) or inside(args[0])
+        if event == "os.mkdir":
+            return inside(args[0])
+        return False
+
+    def check(event: str, args: tuple) -> None:
+        if not allowed(event, args):
             raise PermissionError(f"the lab does not allow {event}")
 
     sys.addaudithook(check)
+
+
+def warm_up(crypto) -> None:
+    """Python loads some modules at their first use. Behind the fence that is too late."""
+    socket.getaddrinfo(LOOPBACK, 0, type=socket.SOCK_STREAM)
+    "x".encode("idna")
+    keys = crypto.generate_keypair()
+    shared = crypto.derive_session_key(keys, crypto.public_key_b64(keys))
+    crypto.decrypt_message(shared, *crypto.encrypt_message(shared, "x", b""), b"")
 
 
 class Reporter:
@@ -247,7 +234,9 @@ class Call:
 
 def load_course(report: Reporter):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "course"))
-    from e2ee_chat import client, mitm, server
+    from e2ee_chat import client, crypto_utils, mitm, server
+
+    warm_up(crypto_utils)
 
     watch_wire(mitm, report)
 
