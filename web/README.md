@@ -2,7 +2,7 @@
 
 An end-to-end encrypted chat for two people, in the browser. It grew out of the course project in [`e2ee_chat/`](../e2ee_chat), which stays as it was.
 
-**Status:** two people can chat, on one computer. The Attack Lab and an independent security review of the whole app come next. It has not been audited: for anything where your safety depends on it, use Signal.
+**Status:** two people can chat, on one computer. The [Attack Lab](../lab/README.md) shows what the course version could not stop. CipherWire has not been audited: for anything where your safety depends on it, use Signal.
 
 ## Start it on this computer
 

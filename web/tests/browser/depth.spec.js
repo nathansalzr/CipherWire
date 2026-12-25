@@ -1,6 +1,6 @@
 // The 3D board on the first pages: it comes when it should, and its absence is never a problem.
 import { expect } from '@playwright/test';
-import { log, openTab, say, startChat, status, test, together } from './people.js';
+import { joinChat, log, openTab, say, startChat, status, test, together } from './people.js';
 
 // These browsers draw 3D without a graphics card, which the page rightly turns down.
 const pretendFast = (page, picture = 16) => page.addInitScript((ms) => {
@@ -148,13 +148,20 @@ test('nothing 3D is loaded for less motion, a missing or weak graphics card, or 
 });
 
 test('nothing 3D is loaded where a chat is open', async ({ person }) => {
+  test.slow(); // it waits to see that nothing comes
   const { context } = await person();
   const page = await openTab(context);
   await pretendFast(page);
-  await startChat(page);
+  const link = await startChat(page);
   const seen = files(page);
   await page.reload();
   await expect(status(page)).toContainText('Waiting');
+  await page.waitForTimeout(2500);
+  const other = await person();
+  await joinChat(other.page, link);
+  await expect(status(page)).toContainText('Connected');
+  await say(page, 'hello');
+  await expect(log(page)).toContainText('Delivered');
   await page.waitForTimeout(2500);
   expect(seen()).toEqual([]);
   await expect(page.locator('canvas')).toHaveCount(0);
