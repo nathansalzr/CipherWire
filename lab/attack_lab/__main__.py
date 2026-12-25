@@ -8,6 +8,7 @@ import sys
 
 from aiohttp import web
 
+from attack_lab.listening import local_only, open_local
 from attack_lab.memory import limit_memory
 from attack_lab.runs import course_is_intact
 from attack_lab.settings import BadSettings, Settings, read_settings
@@ -19,7 +20,11 @@ async def serve(settings: Settings) -> None:
     runner = web.AppRunner(create_app(settings), access_log=None, shutdown_timeout=5)
     await runner.setup()
     try:
-        await web.TCPSite(runner, settings.host, settings.port).start()
+        if local_only(settings.host):
+            for sock in open_local(settings.port):
+                await web.SockSite(runner, sock).start()
+        else:
+            await web.TCPSite(runner, settings.host, settings.port).start()
         print(f"The Attack Lab is running at {settings.origin} (Ctrl+C stops it)", flush=True)
         stop = asyncio.Event()
         if os.name != "nt":
