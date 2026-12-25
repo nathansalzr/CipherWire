@@ -1,0 +1,92 @@
+# Attack Lab
+
+A private page that shows the man-in-the-middle attacks from the course project, live. Alice and Bob are made up. You pick what the attacker does and see all three sides: Alice, the wire, Bob.
+
+| Mode | What you see on the wire |
+|---|---|
+| Plain | Every message, readable |
+| Encrypted | Scrambled text only |
+| Tamper | One bit flipped, so the message is refused |
+| Key swap, unchecked | Messages readable again, and nobody notices |
+| Key swap, checked | The numbers differ, the alarm goes off, nothing is sent |
+
+## Run it on your computer
+
+You need Python 3.12 or newer. The commands are for PowerShell, from this `lab` folder.
+
+1. Set it up once:
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python -m pip install -r requirements.txt
+   ```
+
+2. Make a password hash. The password needs at least 16 characters and is not shown or saved:
+
+   ```powershell
+   .venv\Scripts\python -m attack_lab.password
+   ```
+
+3. Start the lab with your admin name and that hash:
+
+   ```powershell
+   $env:LAB_ADMIN_USER = "your-admin-name"
+   $env:LAB_ADMIN_PASSWORD_HASH = "scrypt:..."
+   .venv\Scripts\python -m attack_lab
+   ```
+
+4. Open <http://localhost:8091> in Chrome, Edge or Firefox. Safari refuses secure cookies without HTTPS, so logging in there doesn't work on `localhost`.
+
+On macOS and Linux, use `.venv/bin/python` and `export NAME=value`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LAB_ADMIN_USER`, `LAB_ADMIN_PASSWORD_HASH` | none | Without both, the lab does not start |
+| `HOST`, `PORT` | `127.0.0.1`, `8091` | Where it listens |
+| `PUBLIC_ORIGIN` | `http://localhost:<PORT>` | The address in the browser. Must be HTTPS if other computers can reach it |
+| `TRUST_PROXY` | `0` | `1` only behind a proxy that sets `X-Real-IP` itself |
+
+## Test it
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m ruff check .
+```
+
+The tests make their own throwaway logins and use ports 8092 to 8094.
+
+## How it works
+
+```
+browser ── login ──> web layer (one port) ── checked commands ──> child process
+                                                                  Alice ─ proxy ─ server ─ Bob
+                                                                  (127.0.0.1 only)
+```
+
+- `attack_lab/web.py`: login page, lab page, event stream and commands.
+- `attack_lab/login.py`, `password.py`, `settings.py`: who may come in.
+- `attack_lab/runs.py`: starts, watches and ends the child process.
+- `attack_lab/course_run.py`: runs inside the child and connects the course's own parts.
+- `course/`: the course code, copied unchanged from commit `6b2a464`.
+
+## Why it is built this way
+
+- **It runs the course version, not the new chat.** In the course version the key swap really works when nobody compares numbers. That is the lesson. The new chat's room secret stops that attack.
+- **The course code is a pinned copy.** The lab checks its hashes at every start and refuses changed files. A copy also works where Git isn't installed. Moving to a newer commit means replacing the files and `course/SHA256SUMS`, then running all tests.
+- **The course code is never public.** It was made for a classroom on one computer, so it stays in those conditions. Visitors only reach the web layer, which passes on a mode, a name (Alice or Bob) and up to 500 characters.
+- **After Alice and Bob connect, the course code stops listening.** Nothing else can join, not even a program on the same computer.
+- **There is no way to a real chat.** The lab has no setting, field or code for one. As a second lock, the child process may only connect to its own two ports, and only write in its own folder. A test tries to break out, also to another port on the same computer.
+- **Every run is a new process and a new folder.** A hung or crashed run can't damage the next one. A watchdog ends runs that stop answering, and every run ends after 10 minutes. Keys and logs are deleted at the next mode, reset or normal stop.
+- **What the wire shows is not trusted.** Control characters are removed, and the page shows it as text, never as HTML. It never reaches the service's own log.
+- **Closed unless listed.** Only the login page and its style are open. A new page is closed until someone adds it to that short list, and a test checks every route.
+- **Slow for guessers.** Five login attempts per address, then one a minute, plus a limit for everyone together. Wrong name and wrong password give the same answer in the same time.
+- **Only `aiohttp` was added,** because Python's own web server is not meant for public use.
+
+## Limits to know
+
+- The fence around the course code stops Python code. It is not a jail for a hacked native library. If this is ever hosted, its own container is the real wall.
+- Many attackers together can use up the shared login limit and keep the admin waiting. That was chosen over allowing unlimited guesses.
+- macOS has no memory limit for the lab. Windows limits the lab and its run together to 512 MB, Linux each process.
+- If the service is killed instead of stopped, the last run's folder (`attack-lab-...`, made-up keys only) stays in the temporary folder.
+- The web layer has no limit on open connections. On one computer that is fine. When hosting, the proxy in front has to do that.

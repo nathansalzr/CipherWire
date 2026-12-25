@@ -1,0 +1,156 @@
+/* The switchboard look of the chat app. The colours are a copy of web/client/look/tokens.css:
+   the two services share no files. */
+:root {
+  --panel: #17372c;
+  --panel-light: #1f4738;
+  --panel-deep: #0c211a;
+  --raised: #24513f;
+  --cream: #f0e7cf;
+  --ink: #1b241f;
+  --on-panel: #f0e7cf;
+  --on-panel-soft: #c3d0c6;
+  --brass: #cda455;
+  --brass-light: #ecd08c;
+  --brass-dark: #7a5c22;
+  --on-brass: #20180a;
+  --lamp: #ffdf94;
+  --cord: #c0382d;
+  --cord-dark: #6f1a13;
+  --cord-text: #ffb3a8;
+  --alarm-text: #8f1f16;
+  --type: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --code: "Cascadia Mono", Consolas, Menlo, monospace;
+  --edge: clamp(1rem, 4vw, 2.5rem);
+
+  color-scheme: dark;
+  font: 500 1.0625rem / 1.5 var(--type);
+  color: var(--on-panel);
+  background: var(--panel);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(120rem 50rem at 25% -12rem, var(--panel-light), var(--panel) 65%) no-repeat;
+}
+
+h1, h2 { margin: 0; font-weight: 600; font-stretch: 82%; line-height: 1.15; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.35rem; }
+p { margin: 0.35rem 0 0; max-width: 44em; text-wrap: pretty; }
+.small { font-size: 0.9375rem; color: var(--on-panel-soft); }
+.row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.problem { font-weight: 600; color: var(--cord-text); }
+.problem:empty, #status:empty { display: none; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+
+button {
+  min-height: 2.75rem;
+  padding: 0.4rem 1.2rem;
+  border: 0;
+  border-radius: 1.5rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--on-brass);
+  background: linear-gradient(var(--brass-light), var(--brass) 45%);
+  box-shadow: inset 0 -2px 0 var(--brass-dark), 0 3px 8px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+button.plain { color: var(--on-panel); background: rgb(0 0 0 / 0.12); box-shadow: inset 0 0 0 1.5px #8fa99d; }
+button.plain:hover { background: var(--raised); }
+button[aria-pressed="true"], button[aria-pressed="true"]:hover {
+  color: var(--on-brass);
+  background: linear-gradient(var(--brass-light), var(--brass) 45%);
+  box-shadow: inset 0 0 0 2px var(--lamp);
+}
+button:disabled { color: #b9c7bf; background: #3d5a4f; box-shadow: none; cursor: default; }
+
+input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--cream);
+}
+input:disabled { background: #a9ad9b; }
+
+/* --- login --- */
+.login { width: min(24rem, 100% - 2rem); margin: 0 auto; padding-top: 14vh; }
+.login label { display: block; margin: 1.1rem 0 0.3rem; }
+.login button { margin-top: 1.5rem; }
+
+/* --- the lab --- */
+header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding: 1.3rem var(--edge) 1rem; }
+header button { flex: none; }
+#modes { display: flex; flex-wrap: wrap; gap: 0.6rem; padding: 0 var(--edge); }
+#about { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem; padding: 1.2rem var(--edge); }
+#about > :first-child { flex: 1 1 22rem; min-height: 6.5rem; }
+#status { color: var(--lamp); }
+
+#call { background: var(--panel-deep); padding: 0 var(--edge) 1.5rem; }
+.heads, #log, .lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.2rem; }
+.heads { padding-top: 1rem; }
+.heads h2 { text-align: center; }
+.heads svg { grid-column: 1 / -1; display: block; width: 100%; height: 4.6rem; }
+
+.cord { opacity: 0; transition: opacity 0.3s; }
+.cord path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cord-edge { stroke: var(--cord-dark); stroke-width: 11; }
+.cord-body { stroke: var(--cord); stroke-width: 8; }
+[data-line="whole"] .whole, [data-line="out"] .out { opacity: 1; }
+
+/* One row for each event, so time runs down over all three columns. */
+#log { position: relative; max-height: 60vh; min-height: 8rem; margin: 0; padding: 0.3rem 0 1rem; overflow-y: auto; align-content: start; row-gap: 0.5rem; list-style: none; scrollbar-width: thin; scrollbar-color: var(--brass-dark) transparent; }
+#log:has(+ #empty:not([hidden])) { display: none; }
+#empty { min-height: 8rem; padding-top: 2rem; text-align: center; max-width: none; color: var(--on-panel-soft); }
+#log li { position: relative; min-width: 0; padding: 0.55rem 0.8rem; border-radius: 3px; background: var(--panel); border-left: 4px solid transparent; }
+#log .alice { grid-column: 1; }
+#log .wire { grid-column: 2; }
+#log .bob { grid-column: 3; }
+#log strong { font-size: 0.9375rem; font-weight: 600; }
+#log .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#log .text { margin: 0.15rem 0 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+#log .number { margin: 0.3rem 0 0; font: 0.8125rem / 1.45 var(--code); overflow-wrap: anywhere; }
+#log .mine { background: var(--raised); }
+#log .paper { color: var(--ink); background: var(--cream); }
+#log .leak { background: #4a1f19; border-color: var(--cord); }
+#log .code .text { font: 0.8125rem / 1.45 var(--code); color: var(--on-panel-soft); }
+#log .cut { border-color: var(--brass); }
+#log .alarm { color: var(--ink); background: var(--cream); border-color: var(--cord); }
+#log .alarm strong { color: var(--alarm-text); }
+
+.lines form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 0.6rem; }
+.lines form[data-who="bob"] { grid-column: 3; }
+.lines label { grid-column: 1 / -1; font-size: 0.9375rem; }
+
+/* With room for it, everything fits the window and only the messages scroll. */
+@media (min-width: 48.01rem) and (min-height: 42rem) {
+  body:has(#call) { display: flex; flex-direction: column; height: 100dvh; }
+  body > main:not(.login), #call { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #log, #empty { flex: 1; max-height: none; }
+}
+
+@media (max-width: 48rem) {
+  .heads { padding-top: 0.6rem; }
+  .heads h2 { font-size: 1.1rem; }
+  #log { grid-template-columns: minmax(0, 1fr); }
+  #log .alice, #log .wire, #log .bob { grid-column: 1; }
+  #log .wire { margin-inline: 1.5rem; }
+  #log .alice { margin-right: 3rem; }
+  #log .bob { margin-left: 3rem; }
+  #log .who { position: static; width: auto; height: auto; clip-path: none; font-size: 0.9375rem; }
+  .lines { grid-template-columns: minmax(0, 1fr); row-gap: 0.9rem; }
+  .lines form[data-who="bob"] { grid-column: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) { .cord { transition: none; } }
+@media (forced-colors: active) {
+  button, input, #log li { border: 1px solid; }
+  button[aria-pressed="true"] { outline: 3px solid Highlight; }
+}
