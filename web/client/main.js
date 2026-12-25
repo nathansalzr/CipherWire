@@ -7,15 +7,17 @@ import { createView, showAlert } from './chat/view.js';
 import { ALARMS, STRANGER_LISTED, TRUST } from './chat/words.js';
 import { createRoomSecret, deriveRoom } from './crypto/room.js';
 import { loadX25519 } from './crypto/x25519.js';
+import { createField } from './look/cord.js';
 import { openLink } from './relay-link.js';
 import { Contacts, RoomGone } from './trust/contacts.js';
 import { loadIdentity } from './trust/identity.js';
 import { forgetDevice, openStore } from './trust/store.js';
 
 const $ = (id) => document.getElementById(id);
+let saving = Promise.resolve(true); // whether the name typed last was saved. Leaving a chat waits for it
 const SAID = {
-  badLink: 'That invite link is incomplete. Ask for it again.',
-  ended: 'You ended this chat, or removed it from this browser. Start a new one instead.',
+  badLink: 'That invite link is incomplete\nAsk for it again.',
+  ended: 'You ended this chat, or removed it from this browser\nStart a new one instead.',
   mismatch: ALARMS.mismatch,
   forgotten: 'Everything was removed from this browser.',
 };
@@ -31,7 +33,7 @@ addEventListener('pageshow', (event) => { if (event.persisted) location.reload()
 // A click whose work fails must not look like nothing happened.
 const onClick = (element, work) => element.addEventListener('click', () => work().catch(fail));
 
-const fail = (error) => showAlert(`That did not work: ${error.message}`);
+const fail = (error) => showAlert(`That did not work\n${error.message}`);
 
 function go(state) {
   history.replaceState(state, '', '/');
@@ -53,11 +55,16 @@ const holdRoom = (roomId) =>
       .catch(() => resolve(false));
   });
 
-const cantRemove = (error) => `The chat could not be removed from this browser (${error.message}). It is tried again when you load this page.`;
+const cantRemove = (error) => `The chat could not be removed from this browser (${error.message}). This is tried again when you load this page.`;
+
+const drawField = (screen, button, plugged) =>
+  createField({ field: $(screen).querySelector('.field'), line: $(screen).querySelector('.line-layer'), button, plugged });
 
 async function showStart(store, contacts, { said, remove }) {
-  if (said === 'forgotten') $('start').querySelector('p').before(SAID.forgotten);
-  else showAlert(SAID[said]);
+  if (said === 'forgotten') {
+    $('said').textContent = SAID.forgotten;
+    $('said').hidden = false;
+  } else showAlert(SAID[said]);
   try {
     if (remove) await contacts.endRoom(remove);
     history.replaceState(null, '', '/'); // said once
@@ -77,12 +84,13 @@ async function showStart(store, contacts, { said, remove }) {
   async function list() {
     const rooms = (await contacts.list()).filter(({ id }) => id !== remove);
     $('saved').hidden = rooms.length === 0;
-    $('rooms').replaceChildren(...rooms.map(({ id, startedAt, trust, stranger }) => {
+    $('rooms').replaceChildren(...rooms.map(({ id, name, startedAt, trust, stranger }) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'quiet';
-      const started = new Date(startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-      button.textContent = [`Chat from ${started}`, TRUST[trust], ...(stranger && trust !== 'changed' ? [STRANGER_LISTED] : [])].join(', ');
+      const title = document.createElement('strong');
+      title.textContent = name ?? `Chat from ${new Date(startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+      const known = [TRUST[trust], ...(stranger && trust !== 'changed' ? [STRANGER_LISTED] : [])];
+      button.append(title, `, ${known.join(', ')}`);
       button.addEventListener('click', () => go({ room: id }));
       const item = document.createElement('li');
       item.append(button);
@@ -92,6 +100,7 @@ async function showStart(store, contacts, { said, remove }) {
   store.onOtherTab(() => list().catch(fail));
   await list();
   $('start').hidden = false;
+  drawField('start', $('new-chat'), true);
 }
 
 async function showJoin(contacts, invite) {
@@ -110,11 +119,12 @@ async function showJoin(contacts, invite) {
     }
   });
   $('join').hidden = false;
+  drawField('join', $('join-chat'), false);
   return undefined;
 }
 
 async function showChat(store, contacts, roomId) {
-  if (!(await holdRoom(roomId))) throw new Error('This chat is already open in another tab.');
+  if (!(await holdRoom(roomId))) throw new Error('This chat is already open in another tab\nGo on there, or close it first.');
   // The room first: without it there must not be a new identity either.
   const [room, about] = await Promise.all([contacts.openRoom(roomId), contacts.about(roomId)]);
   const x25519 = await loadX25519();
@@ -122,6 +132,17 @@ async function showChat(store, contacts, roomId) {
 
   const view = createView({
     link: about.unusedSecret && inviteLink(location.origin, about.unusedSecret),
+    known: about.known,
+    name: about.name,
+    onRename: (text) => {
+      const renamed = contacts.rename(roomId, text);
+      saving = renamed.then(() => true, () => {
+        // Stops the very click that caused the saving, so that the message is seen, and no later one.
+        setTimeout(() => { saving = Promise.resolve(true); }, 1000);
+        return false;
+      });
+      return renamed;
+    },
     onEnd: async (why) => {
       conversation.stop(why);
       // Before removing it, which can fail: a reload must not connect to this chat again.
@@ -142,7 +163,7 @@ async function showChat(store, contacts, roomId) {
 }
 
 async function main() {
-  if (!supported()) throw new Error('This browser can not do the encryption CipherWire needs. Try a current version of Chrome, Edge, Firefox or Safari.');
+  if (!supported()) throw new Error('This browser can not do the encryption CipherWire needs\nTry a current version of Chrome, Edge, Firefox or Safari.');
   const store = await openStore();
   const contacts = new Contacts(store);
   const { room, invite, ...rest } = history.state ?? {};
@@ -156,7 +177,12 @@ async function main() {
   }
 }
 
-for (const button of document.querySelectorAll('.back')) button.addEventListener('click', () => go(null));
+for (const button of document.querySelectorAll('.back')) {
+  button.addEventListener('click', async () => {
+    // A chat that still has to be removed is remembered until that has worked.
+    if (button.id === 'leave' || await saving) go(history.state?.remove ? history.state : null);
+  });
+}
 main().catch((error) => {
   showAlert(error.message);
   $('stuck').hidden = !history.state?.room; // the list is the way out of a chat that can't open

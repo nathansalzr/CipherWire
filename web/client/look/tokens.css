@@ -1,0 +1,36 @@
+/* Everything about the look that is a matter of taste: change it here, nowhere else.
+   How the cord moves is at the top of cord.js. */
+:root {
+  /* the board: dark green bakelite */
+  --panel: #17372c;
+  --panel-light: #1f4738;
+  --panel-deep: #0c211a;
+  --raised: #24513f;
+  /* paper labels */
+  --cream: #f0e7cf;
+  --ink: #1b241f;
+  --on-panel: #f0e7cf;
+  --on-panel-soft: #c3d0c6;
+  /* metal and lamps */
+  --brass: #cda455;
+  --brass-light: #ecd08c;
+  --brass-dark: #7a5c22;
+  --on-brass: #20180a;
+  --lamp: #ffdf94;
+  --lamp-off: #2c4a3f;
+  /* the cord, which is also the colour of an alarm */
+  --cord: #c0382d;
+  --cord-dark: #6f1a13;
+  --cord-light: #e0675a;
+  --alarm-text: #8f1f16;
+
+  /* A typeface like the engraved plates of the time. All of these come with the device, so
+     nothing is downloaded. */
+  --type: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --size: 1.0625rem;
+  --size-small: 0.9375rem;
+  --size-title: clamp(1.5rem, 1.2rem + 1vw, 1.75rem);
+  --size-hero: clamp(2.5rem, 1.4rem + 4.6vw, 4.25rem);
+
+  --paper-corner: 3px;
+}

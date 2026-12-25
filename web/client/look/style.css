@@ -1,0 +1,537 @@
+/* The switchboard. Colours and type are in tokens.css. */
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  color-scheme: dark;
+  font: 500 var(--size) / 1.5 var(--type);
+  color: var(--on-panel);
+  background: var(--panel);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(120rem 50rem at 25% -12rem, var(--panel-light), var(--panel) 65%) no-repeat;
+}
+
+h1,
+h2 {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+  font-stretch: 82%;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+h1,
+h2 {
+  font-size: var(--size-title);
+}
+
+p {
+  text-wrap: pretty;
+  margin: 0 0 0.9rem;
+  max-width: 36em;
+}
+
+/* For screen readers only. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.small {
+  font-size: var(--size-small);
+  color: var(--on-panel-soft);
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+/* --- things to press and to write in --- */
+
+button {
+  min-height: 2.9rem;
+  padding: 0.4rem 1.4rem;
+  border: 0;
+  border-radius: 1.5rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--on-brass);
+  background: linear-gradient(var(--brass-light), var(--brass) 45%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 var(--brass-dark), 0 3px 8px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.35);
+}
+
+button.plain {
+  color: var(--on-panel);
+  background: rgb(0 0 0 / 0.12);
+  box-shadow: inset 0 0 0 1.5px #8fa99d;
+}
+
+button.plain:hover {
+  background: var(--raised);
+}
+
+button:disabled {
+  color: #b9c7bf;
+  background: #3d5a4f;
+  box-shadow: none;
+  cursor: default;
+}
+
+textarea,
+input,
+#link {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 0;
+  border-radius: var(--paper-corner);
+  font: inherit;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.35);
+}
+
+#link {
+  margin: 0 0 0.9rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* --- the drawing: jacks, lamps, cord --- */
+
+.parts {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.metal-1 { stop-color: var(--brass-light); }
+.metal-2 { stop-color: var(--brass); }
+.metal-3 { stop-color: var(--brass-dark); }
+.groove { stroke: var(--brass-dark); stroke-opacity: 0.6; }
+.grip { fill: #17120f; stroke: #4a3a30; }
+.cord-end { fill: var(--cord); }
+.glow { fill: var(--lamp); opacity: 0; }
+.bulb { fill: var(--lamp-off); }
+
+/* What <use> draws can only be reached through properties it inherits. */
+.lamp { --lit: 0; }
+.lamp.on { --lit: 1; }
+#lamp .glow { opacity: calc(var(--lit, 0) * 0.28); transition: opacity 0.3s; }
+#lamp .bulb { fill: color-mix(in srgb, var(--lamp) calc(var(--lit, 0) * 100%), var(--lamp-off)); transition: fill 0.3s; }
+
+svg { --front: 0; }
+svg.plugged { --front: 1; }
+#plug .plug-front { opacity: var(--front, 0); }
+#plug .plug-side { opacity: calc(1 - var(--front, 0)); }
+
+.cord { filter: drop-shadow(0 7px 5px rgb(0 0 0 / 0.45)); }
+.cord path { fill: none; stroke-linecap: round; }
+.cord-edge { stroke: var(--cord-dark); stroke-width: 13; }
+.cord-body { stroke: var(--cord); stroke-width: 10; }
+.cord-weave { stroke: var(--cord-light); stroke-width: 3; stroke-dasharray: 4 7; }
+
+/* --- warnings --- */
+
+/* Stays in sight while the page is scrolled, for example with a phone's keyboard open. */
+#warning {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex: none;
+  max-height: 70dvh;
+  overflow-y: auto;
+}
+
+#warning:has(> [role="alert"]:not([hidden])) {
+  padding: 1.1rem 1.5rem;
+  background: var(--panel-deep);
+}
+
+#alert {
+  max-width: 48rem;
+  padding: 1rem 1.2rem;
+  color: var(--ink);
+  background: var(--cream);
+  border-left: 0.75rem solid var(--cord);
+  border-radius: var(--paper-corner);
+}
+
+#alert p {
+  margin: 0 0 0.5rem;
+  max-width: none;
+}
+
+#alert .title {
+  font-size: var(--size-title);
+  font-weight: 600;
+  font-stretch: 82%;
+  line-height: 1.15;
+  color: var(--alarm-text);
+}
+
+#alert p:last-child { margin: 0; }
+#held { margin: 0.7rem 0 0; font-weight: 600; }
+#warning .row { margin-top: 0.9rem; }
+#warning .row:not(:has(> :not([hidden]))) { display: none; }
+
+/* --- pages with little on them --- */
+
+.page {
+  padding: 1.6rem clamp(1.25rem, 6vw, 3.5rem);
+}
+
+.page .brand { margin-bottom: clamp(2.5rem, 12vh, 7rem); }
+.page h1 { font-size: var(--size-hero); max-width: 11em; }
+.limits { max-width: 24em; }
+
+/* --- start --- */
+
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr);
+  grid-template-rows: 1fr auto;
+  min-height: min(100dvh, 56rem);
+  padding: 1.6rem clamp(1.25rem, 6vw, 3.5rem);
+  column-gap: 3rem;
+}
+
+.hero .copy { grid-area: 1 / 1; }
+.hero .copy .brand { margin-bottom: clamp(2rem, 9vh, 5rem); }
+.hero h1 { font-size: var(--size-hero); font-stretch: 75%; max-width: 9em; line-height: 1.03; margin-bottom: 1.2rem; }
+.hero .copy p:not(.brand, .limits) { max-width: 27em; margin-bottom: 1.3rem; }
+.hero button { position: relative; z-index: 2; }
+#said { font-weight: 600; }
+.field { grid-area: 1 / 2 / span 2; width: 100%; height: 100%; min-height: 16rem; }
+.line-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: hidden; }
+
+#saved { grid-area: 2 / 1; padding-top: 2rem; position: relative; z-index: 2; }
+
+#rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin: 0 0 1.2rem;
+  padding: 0;
+  list-style: none;
+}
+
+#rooms button {
+  border-radius: var(--paper-corner);
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+  text-align: left;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+#rooms button:hover { background: #fff8e4; }
+#rooms strong { font-weight: 600; }
+
+.about {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 2rem 3rem;
+  padding: 3rem clamp(1.25rem, 6vw, 3.5rem);
+  background: var(--panel-deep);
+}
+
+/* --- chat --- */
+
+#chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  min-height: 100dvh;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 34rem;
+}
+
+.strip {
+  flex: none;
+  background: var(--panel-deep);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.35);
+}
+
+.board { position: relative; max-width: 52rem; }
+.board svg { display: block; width: 100%; height: 9.5rem; overflow: hidden; }
+
+.tag {
+  position: absolute;
+  left: 20%;
+  top: 85px;
+  max-width: 36%;
+  padding: 0.05rem 0.7rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  color: var(--ink);
+  background: var(--cream);
+  border-radius: 2px;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.5);
+  font-size: var(--size-small);
+}
+
+.tag.other { left: 80%; }
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 1.5rem 0.9rem;
+}
+
+#status { flex: 1 1 14rem; }
+#status p { margin: 0; }
+#status p:first-child { font-weight: 600; }
+#status p + p { font-size: var(--size-small); color: var(--on-panel-soft); }
+#more { display: none; }
+
+#invite { padding: 1.4rem 1.5rem 0; max-width: 42rem; }
+#invite p { margin: 0.9rem 0 0; }
+
+#log {
+  flex: 1 1 9rem;
+  min-height: 9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1.3rem 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+#newer { flex: none; align-self: center; margin: 0.4rem; }
+
+#log:focus-visible { outline-offset: -4px; }
+#log > * { flex: none; max-width: min(80%, 34rem); align-self: flex-start; }
+#log .me { align-self: flex-end; }
+
+#log .text {
+  margin: 0;
+  padding: 0.6rem 0.95rem;
+  color: var(--ink);
+  background: var(--cream);
+  border-radius: var(--paper-corner);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.3);
+  /* The sender's line breaks count, but nothing in a message can reach outside its box. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  contain: paint;
+  unicode-bidi: isolate;
+}
+
+#log .me .text { color: var(--on-panel); background: var(--raised); }
+#log .who, #log .mark { margin: 0; font-size: 0.875rem; color: var(--on-panel-soft); }
+#log .me .who, #log .mark { text-align: right; }
+
+#log .notice {
+  max-width: 34rem;
+  padding: 0.6rem 0.95rem;
+  background: var(--panel-deep);
+  border-left: 0.4rem solid var(--cord);
+}
+
+#log .notice p { margin: 0; }
+
+#write {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 0.7rem;
+  align-items: end;
+  padding: 0.7rem 1.5rem 1rem;
+  background: var(--panel-deep);
+}
+
+#write label, #problem { grid-column: 1 / -1; font-size: var(--size-small); }
+#problem { margin: 0; font-weight: 600; font-size: var(--size); }
+textarea { resize: none; field-sizing: content; min-height: 2.9rem; max-height: 9rem; }
+
+#side { padding: 1.4rem 1.5rem; background: var(--panel-deep); border-left: 1px solid rgb(255 255 255 / 0.08); }
+#side .brand { margin-bottom: 2rem; }
+#side input { margin: 0.4rem 0 0.5rem; }
+#side .row { margin: 1.3rem 0; }
+
+/* --- comparing numbers --- */
+
+dialog {
+  width: min(33rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 1.5rem;
+  color: var(--on-panel);
+  background: var(--panel);
+  border: 0;
+  border-radius: var(--paper-corner);
+  box-shadow: 0 0 0 2px var(--brass-dark), 0 24px 60px rgb(0 0 0 / 0.7);
+}
+
+/* The answers stay in sight when the numbers need scrolling. */
+#ask { position: sticky; bottom: -1.5rem; margin: 0 -1.5rem -1.5rem; padding: 0.7rem 1.5rem 1.2rem; background: var(--panel); z-index: 2; }
+
+dialog::backdrop { background: rgb(4 12 9 / 0.75); }
+
+/* Two halves of one brass plate, which meet when the numbers do. */
+#number {
+  --gap: 9px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.9rem 0;
+  margin: 1.2rem 9px 1.4rem;
+  padding: 1.2rem 0.4rem;
+  text-align: center;
+  font-size: clamp(1.05rem, 0.7rem + 2vw, 1.4rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-brass);
+}
+
+#number::before, #number::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, var(--brass-light), var(--brass) 50%, #b98f3f);
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+#number::before {
+  transform: translateX(calc(var(--gap) * -1));
+  clip-path: polygon(0 0, 50% 0, 47.5% 12.5%, 52.5% 25%, 47.5% 37.5%, 52.5% 50%, 47.5% 62.5%, 52.5% 75%, 47.5% 87.5%, 50% 100%, 0 100%);
+}
+
+#number::after {
+  transform: translateX(var(--gap));
+  clip-path: polygon(100% 0, 50% 0, 47.5% 12.5%, 52.5% 25%, 47.5% 37.5%, 52.5% 50%, 47.5% 62.5%, 52.5% 75%, 47.5% 87.5%, 50% 100%, 100% 100%);
+}
+
+#number span { position: relative; z-index: 1; transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
+#number span:nth-child(4n + 1), #number span:nth-child(4n + 2) { transform: translateX(calc(var(--gap) * -1)); }
+#number span:nth-child(4n + 3), #number span:nth-child(4n) { transform: translateX(var(--gap)); }
+#number.matched { --gap: 0px; }
+
+/* --- small screens --- */
+
+@media (max-width: 50rem) {
+  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; min-height: 0; padding-bottom: 0; }
+  .hero:has(#saved:not([hidden])) :is(.field, .line-layer) { display: none; } /* the chats come first */
+  .hero .field { grid-area: auto; height: 15rem; min-height: 0; margin-top: 1rem; }
+  #saved { grid-area: auto; padding: 1rem 0 2rem; }
+  .hero .copy .brand { margin-bottom: 2rem; }
+  
+
+  #chat { grid-template-columns: minmax(0, 1fr); }
+  .talk { min-height: 26rem; }
+  .board svg { height: 7.5rem; }
+  .state, #write { padding-inline: 1rem; }
+  #log, #invite { padding-inline: 1rem; }
+  .state { gap: 0.5rem; }
+  .state button { min-height: 2.75rem; padding-inline: 0.85rem; font-size: var(--size-small); }
+  #more { display: block; }
+  #side { display: none; border: 0; }
+  #side.open { display: block; grid-row: 1; }
+  #side .brand { margin-bottom: 1rem; }
+  /* A warning needs room of its own: the page gets longer instead of the messages shorter. */
+  .talk:has(#alert:not([hidden]), #invite:not([hidden])) { height: auto; min-height: 100dvh; }
+}
+
+/* Too narrow for four groups in a row: they would run into each other. */
+@media (max-width: 30rem) {
+  dialog { padding: 1rem; }
+  #ask { bottom: -1rem; margin: 0 -1rem -1rem; padding: 0.6rem 1rem 0.8rem; }
+  dialog p { margin-bottom: 0.5rem; line-height: 1.4; }
+  dialog .row { gap: 0.5rem; }
+  dialog button { padding-inline: 1.1rem; }
+  #number { grid-template-columns: repeat(2, 1fr); gap: 0.1rem 0; margin-block: 0.7rem 0.8rem; padding-block: 0.7rem; font-size: 1.25rem; }
+  #number span:nth-child(odd) { transform: translateX(calc(var(--gap) * -1)); }
+  #number span:nth-child(even) { transform: translateX(var(--gap)); }
+}
+
+/* Very large text: one group in a row, on a plate in one piece. */
+@media (max-width: 19rem) {
+  #number { --gap: 0px; grid-template-columns: 1fr; margin-inline: 0; }
+  #ask { position: static; } /* they would cover the numbers */
+}
+
+/* A phone on its side, or with its keyboard open: the words stay, the drawing goes. */
+@media (max-height: 30rem) {
+  .hero, .page { padding-top: 0.8rem; }
+  .hero .copy .brand, .page .brand { margin-bottom: 0.8rem; }
+  .hero h1, .page h1 { font-size: 2rem; margin-bottom: 0.6rem; }
+  .hero .copy p:not(.brand) { margin-bottom: 0.7rem; }
+  .board { display: none; }
+  .state { padding-top: 0.6rem; }
+  .talk { min-height: 0; }
+  /* The title and the buttons stay, the rest can be scrolled: there has to be room for the messages. */
+  #warning { max-height: 45dvh; padding-block: 0.6rem !important; }
+  #warning .row { position: sticky; bottom: -0.6rem; margin-top: 0; padding-block: 0.4rem; background: var(--panel-deep); }
+  #alert { padding-block: 0.6rem; }
+  #log { flex-basis: 6rem; min-height: 6rem; }
+  dialog { width: min(44rem, calc(100vw - 1.5rem)); padding-top: 0.8rem; }
+  dialog h2 { margin-bottom: 0.2rem; }
+  dialog p { max-width: none; margin-bottom: 0; font-size: var(--size-small); line-height: 1.35; }
+  dialog button { min-height: 2.75rem; padding-inline: 1rem; }
+  #ask { padding-block: 0.5rem 0.7rem; }
+  #number { margin-block: 0.5rem; padding-block: 0.5rem; row-gap: 0.1rem; }
+}
+
+/* On a wide screen the same button is always there at the side. */
+@media (min-width: 50.01rem) {
+  #warning .end { display: none; }
+  .talk:has(#alert:not([hidden])) { height: auto; min-height: 100dvh; }
+  .talk #log { max-height: 100dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
+
+@media (forced-colors: active) {
+  button { border: 1px solid; }
+  #number::before, #number::after { display: none; }
+  .tag, #alert, #log .text, textarea, input, #link, dialog { border: 1px solid; }
+  #log .notice, #alert { border-left: 0.5rem solid; }
+}

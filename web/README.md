@@ -2,7 +2,7 @@
 
 An end-to-end encrypted chat for two people, in the browser. It grew out of the course project in [`e2ee_chat/`](../e2ee_chat), which stays as it was.
 
-**Status:** two people can chat, on one computer, with a plain page. The real look, the 3D scenes, the Attack Lab and an independent security review of the whole app come next. It has not been audited: for anything where your safety depends on it, use Signal.
+**Status:** two people can chat, on one computer. The 3D scenes, the Attack Lab and an independent security review of the whole app come next. It has not been audited: for anything where your safety depends on it, use Signal.
 
 ## Start it on this computer
 
@@ -40,7 +40,7 @@ npx playwright install chromium firefox webkit
 npm run test:browser
 ```
 
-Success: the same tests pass in all three. WebKit is the engine behind Safari, not Safari itself.
+These also check every screen for accessibility problems and at three sizes, and go through a whole chat with only the keyboard. Success: the same tests pass in all three. WebKit is the engine behind Safari, not Safari itself.
 
 ## Where things are
 
@@ -58,6 +58,9 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 | `client/chat/conversation.js` | One chat: connecting again, what may be sent and shown, when to raise the alarm |
 | `client/chat/invite.js` | Invite links |
 | `client/chat/view.js`, `client/chat/words.js` | The chat on the page, and every sentence it says about its state |
+| `client/look/tokens.css` | Colours and type, all in one place |
+| `client/look/cord.js` | The red cord: where it hangs for each state, and how it moves |
+| `client/look/style.css` | The layout of every screen |
 | `client/relay-link.js` | The page's side of a connection to the relay |
 | `client/main.js` | Which screen to show, and one tab per chat |
 | `relay/relay.js` | Rooms, passing bytes on, and every way a connection can end |
@@ -91,6 +94,9 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 - **The secret leaves the address bar at once,** before anything else happens. It is kept in the browser, so a reload still works.
 - **Opening a link does not join.** Joining takes the second place in the room, and programs that check links in messages open them too.
 - **One tab per chat.** Two tabs would be both sides of the same room. Tabs tell each other when something was saved, so removing everything in one ends the chats in all.
+- **The cord is the connection.** Plugged in, loose or pulled out, always with the same thing in words beside it. A test checks that it is only plugged in while messages can be sent.
+- **You name the other person, not they themselves.** A name someone picks for themselves can be copied, and a stranger called "Sam" looks like Sam. So a name is a private note in your own browser. It is never sent, and a changed key is shown as "New key" instead of under the old name. Once the new key is accepted, what the earlier one wrote is labelled "Earlier key".
+- **No fonts are downloaded.** The page uses condensed typefaces that come with the device, so letters differ a little between systems.
 - **The room id is sent as a message, not in the address.** Addresses end up in logs of proxies and hosts.
 - **Sending never waits.** Data for a slow reader is held up to 64 KB, then that connection is cut. Nobody else slows down. Being cut has its own timer, so a visitor who ignores it is removed all the same.
 - **Everything has a limit from the first byte,** also connections that never ask for anything. One visitor's IPv6 network counts as one address, or the limits would mean nothing.
@@ -105,4 +111,5 @@ Success: the same tests pass in all three. WebKit is the engine behind Safari, n
 - The site itself serving changed code. This is the main difference from an installed app.
 - What your browser keeps by itself: its history may have the link, and it may save text you typed but did not send.
 - Other apps the link was sent through, which still have it.
-- The relay seeing who is connected, when, and roughly how much they send.
+- The relay seeing which addresses are connected, when, roughly how much they send, and that it is the same chat as last time.
+- A relay that has been changed to interfere. By pretending to be the other person it can learn your public key before the handshake fails, and use that to see that two chats are yours. It learns no message and no private key, and the chat never opens.

@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { ANDROID_ONLY } from './people.js';
 
 // The built page, served by the real relay as `npm start` does.
 test.use({ baseURL: 'http://localhost:5175' });
 
 test('npm start serves a page that starts a chat, within its own policy', async ({ page }) => {
   const problems = [];
-  page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) problems.push(message.text()); });
+  page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !ANDROID_ONLY.test(message.text())) problems.push(message.text()); });
   page.on('pageerror', (error) => problems.push(error.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Start a chat' }).click();

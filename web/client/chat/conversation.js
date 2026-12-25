@@ -45,6 +45,7 @@ export class Conversation {
   #stranger; // another key was here. Stays, whoever is there now, until the person has dealt with it
   #compare = null; // { peerKey, ownKey, number }: one object for as long as the keys stay the same
   #held = []; // texts from a changed key, not shown until the numbers are compared
+  #talkedWith = null; // the key the texts in the log came from and went to
   #log = []; // { from: 'me', text, mark } or { from: 'them', text } or { from: 'notice', notice }
 
   constructor({ room, about, identity, x25519, contacts, openLink, onChange = () => {}, times, limits }) {
@@ -126,6 +127,7 @@ export class Conversation {
     }
     if (this.#compare !== compare) return true; // saved, but someone else is there by now
     this.#stranger = false;
+    this.#markNewKey();
     if (this.#status === 'open') {
       this.#trust = 'verified';
       this.#held.splice(0).forEach((text) => this.#show(this.#line, text));
@@ -238,6 +240,7 @@ export class Conversation {
     if (!this.#compare || !sameBytes(this.#compare.peerKey, peerKey)) this.#compare = Object.freeze({ ...keys, number });
     this.#trust = trust;
     this.#stranger ||= trust === 'changed';
+    if (trust !== 'changed') this.#markNewKey();
     this.#set('open');
   }
 
@@ -249,6 +252,13 @@ export class Conversation {
     this.#held.push(text);
     this.#confirm(line);
     return this.#tell();
+  }
+
+  // What was said with an earlier key must not look as if it came from the one accepted now.
+  #markNewKey() {
+    const { peerKey } = this.#compare;
+    if (this.#talkedWith && !sameBytes(this.#talkedWith, peerKey)) this.#add({ from: 'notice', notice: 'newKey' });
+    this.#talkedWith = peerKey;
   }
 
   #show(line, text) {

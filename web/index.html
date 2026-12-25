@@ -2,80 +2,174 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0c211a" />
+    <meta name="description" content="A private chat for two people. Your browser encrypts each message, and the server only passes it on." />
     <title>CipherWire</title>
     <link rel="icon" href="/client/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/client/style.css" />
+    <link rel="stylesheet" href="/client/look/tokens.css" />
+    <link rel="stylesheet" href="/client/look/style.css" />
     <script type="module" src="/client/main.js"></script>
   </head>
   <body>
-    <main>
-      <h1>CipherWire</h1>
-      <p id="alert" role="alert" hidden></p>
-      <button id="read" type="button" class="quiet" hidden>I have read this</button>
+    <!-- Drawn once here, used by client/look/cord.js. -->
+    <svg class="parts" aria-hidden="true">
+      <defs>
+        <radialGradient id="metal" cx="0.35" cy="0.3" r="0.9"><stop offset="0" class="metal-1" /><stop offset="0.5" class="metal-2" /><stop offset="1" class="metal-3" /></radialGradient>
+        <radialGradient id="hole" cx="0.5" cy="0.35" r="0.7"><stop offset="0.4" stop-color="#030806" /><stop offset="1" stop-color="#16291f" /></radialGradient>
+      </defs>
+      <symbol id="jack" viewBox="0 0 44 44">
+        <ellipse cx="22" cy="25" rx="20" ry="19" fill="#000" opacity="0.35" />
+        <circle cx="22" cy="22" r="19" fill="url(#metal)" />
+        <circle cx="22" cy="22" r="14.5" fill="none" class="groove" />
+        <circle cx="22" cy="22" r="10" fill="url(#hole)" />
+      </symbol>
+      <symbol id="lamp" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="16" class="glow" />
+        <circle cx="16" cy="16" r="8.5" fill="url(#metal)" />
+        <circle cx="16" cy="16" r="6.5" class="bulb" />
+        <circle cx="14" cy="13.5" r="1.8" fill="#fff" opacity="0.55" />
+      </symbol>
+      <g id="plug">
+        <g class="plug-side">
+          <path d="M-3.5-9V-23q3.5-7 7 0V-9z" fill="url(#metal)" />
+          <rect x="-6" y="-11" width="12" height="10" rx="1.5" fill="url(#metal)" />
+          <rect x="-9.5" y="-2" width="19" height="32" rx="5" class="grip" />
+        </g>
+        <g class="plug-front">
+          <circle r="13" class="grip" />
+          <circle r="6.5" class="cord-end" />
+        </g>
+      </g>
+    </svg>
 
-      <section id="stuck" hidden>
+    <main>
+      <div id="warning">
+        <div id="alert" role="alert" tabindex="-1" hidden></div>
+        <p id="held" aria-live="polite" hidden></p>
+        <div class="row">
+          <button id="leave" type="button" class="back" hidden>Back to the start</button>
+          <button id="read" type="button" class="plain" hidden>I have read this</button>
+          <button type="button" class="end plain" hidden>End this chat</button>
+        </div>
+      </div>
+
+      <section id="stuck" class="page" hidden>
+        <p class="brand">CipherWire</p>
         <button type="button" class="back">All chats</button>
       </section>
 
       <section id="start" hidden>
-        <p>A private chat for two people. Messages are encrypted in your browser, and the server that passes them on can't read them.</p>
-        <button id="new-chat" type="button">Start a chat</button>
-        <div id="saved" hidden>
-          <h2>Your chats</h2>
-          <ul id="rooms"></ul>
+        <div class="hero">
+          <svg class="field" aria-hidden="true"></svg>
+          <div class="copy">
+            <p class="brand">CipherWire</p>
+            <h1>A line the operator can't listen to</h1>
+            <p id="said" role="status" hidden></p>
+            <p>A private chat for two people. Your browser encrypts each message, and the server only passes it on.</p>
+            <p class="small limits">A student security project, not independently audited. If your safety depends on it, use Signal.</p>
+            <button id="new-chat" type="button">Start a chat</button>
+          </div>
+          <div id="saved" hidden>
+            <h2>Your chats</h2>
+            <ul id="rooms"></ul>
+            <button id="forget" type="button" class="plain">Forget this device</button>
+          </div>
+          <svg class="line-layer" aria-hidden="true"></svg>
         </div>
-        <button id="forget" type="button" class="quiet">Forget this device</button>
+
+        <div class="about">
+          <section>
+            <h2>What the server can see</h2>
+            <p>It works like a telephone operator who connects two callers and can't hear the call. It knows that two browsers are connected, when, from which internet addresses, and roughly how much they send. It can also tell when the same chat comes back.</p>
+            <p>It never gets your messages, the names you give people, your private keys, or the part of an invite link after the #. It saves nothing about you.</p>
+          </section>
+          <section>
+            <h2>What you should know</h2>
+            <p>Anyone who has the link can try to join. Compare the safety numbers on a call or in person: that is the only proof of who is on the other side.</p>
+            <p>This page runs code that the site sends you. Whoever controls the site could change that code, and you would probably not notice. That is the main difference from an installed app.</p>
+            <p>Messages are not saved. They are gone when you leave the chat, or close or reload the tab.</p>
+          </section>
+          <section>
+            <h2>Who made it</h2>
+            <p>CipherWire grew out of a course project on man-in-the-middle attacks, by four students at California State University, Long Beach: Nathan Salazar, Vishank Chauhan, Alexander and Brandon. This browser version is a later project of its own.</p>
+          </section>
+        </div>
       </section>
 
       <section id="join" hidden>
-        <h2>You are invited to a chat</h2>
-        <p>Whoever sent you this link is the other person, unless someone else got hold of it.</p>
-        <button id="join-chat" type="button">Join the chat</button>
+        <div class="hero">
+          <svg class="field" aria-hidden="true"></svg>
+          <div class="copy">
+            <p class="brand">CipherWire</p>
+            <h1>You are invited to a chat</h1>
+            <p>Whoever sent you this link is the other person, unless someone else got hold of it.</p>
+            <p class="small limits">A student security project, not independently audited. If your safety depends on it, use Signal.</p>
+            <button id="join-chat" type="button">Join the chat</button>
+          </div>
+          <svg class="line-layer" aria-hidden="true"></svg>
+        </div>
       </section>
 
       <section id="chat" hidden>
-        <p id="status" role="status"></p>
-        <div id="invite" hidden>
-          <p id="link-label">Invite link</p>
-          <div class="row">
+        <h1 id="chat-title" class="unseen">Private chat</h1>
+        <div class="talk">
+          <div class="strip">
+            <div class="board" aria-hidden="true">
+              <svg></svg>
+              <span class="tag">You</span>
+              <span class="tag other"></span>
+            </div>
+            <div class="state">
+              <div id="status" role="status"></div>
+              <button id="again" type="button" hidden>Connect again</button>
+              <button id="compare" type="button" class="plain" hidden>Compare safety numbers</button>
+              <button id="more" type="button" class="plain" aria-expanded="false" aria-controls="side">More</button>
+            </div>
+          </div>
+          <div id="invite" hidden>
+            <h2 id="link-label">Invite link</h2>
             <!-- Not an input: Firefox keeps what was in those when the page is loaded again. -->
             <div id="link" role="textbox" aria-readonly="true" aria-labelledby="link-label" tabindex="0"></div>
-            <button id="copy" type="button">Copy</button>
+            <div class="row">
+              <button id="copy" type="button">Copy link</button>
+              <button id="share" type="button" class="plain" hidden>Share</button>
+            </div>
+            <p>Anyone with this link can try to join, so send it privately and to one person only.</p>
           </div>
-          <p>Anyone with this link can try to join, so send it privately and to one person only.</p>
-        </div>
-        <ol id="log" role="log" aria-label="Conversation" tabindex="0"></ol>
-        <form id="write" autocomplete="off">
-          <label for="text">Message</label>
-          <div class="row">
-            <textarea id="text" rows="2" maxlength="4000" autocomplete="off" aria-describedby="problem" enterkeyhint="send"></textarea>
+          <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
+          <button id="newer" type="button" class="plain" hidden>New messages</button>
+          <form id="write" autocomplete="off">
+            <p id="problem" aria-live="assertive" hidden></p>
+            <label for="text">Message</label>
+            <textarea id="text" rows="1" autocomplete="off" aria-describedby="problem" enterkeyhint="send"></textarea>
             <button id="send" disabled>Send</button>
-          </div>
-          <p id="problem" aria-live="assertive" hidden></p>
-        </form>
-        <div class="row">
-          <button id="compare" type="button" class="quiet" hidden>Compare safety numbers</button>
-          <button id="again" type="button" hidden>Connect again</button>
-          <button type="button" class="back quiet">All chats</button>
-          <button id="end" type="button" class="quiet">End this chat</button>
+          </form>
         </div>
-        <p class="small">Messages are only kept in this tab. Closing or reloading it removes them.</p>
+        <aside id="side" aria-label="This chat">
+          <p class="brand">CipherWire</p>
+          <label for="name">Your name for the other person</label>
+          <input id="name" type="text" maxlength="40" autocomplete="off" spellcheck="false" aria-describedby="name-note" />
+          <p id="name-note" class="small" aria-live="polite">Only you see this name. It stays in this browser.</p>
+          <div class="row">
+            <button type="button" class="back plain">All chats</button>
+            <button type="button" class="end plain">End this chat</button>
+          </div>
+          <p class="small">Messages are only kept while this chat is open here. Leaving it, or closing or reloading the tab, removes them.</p>
+        </aside>
       </section>
-
-      <p id="limits" class="small">A student security project, not independently audited. For anything where your safety depends on it, use Signal.</p>
     </main>
 
     <dialog id="numbers" aria-labelledby="numbers-title">
-      <h2 id="numbers-title">Compare safety numbers</h2>
-      <p>Call or meet the other person and read the numbers to each other. Don't do it in this chat: someone in between could change them.</p>
-      <p id="number" role="group" aria-label="Safety number"></p>
-      <p>If every digit is the same, nobody is in between.</p>
-      <div class="row">
+      <h2 id="numbers-title">Read these numbers to each other</h2>
+      <p id="numbers-text"></p>
+      <div id="number" role="group" aria-label="Safety number"></div>
+      <div id="ask" class="row">
         <button id="not-now" type="button" autofocus>Not now</button>
-        <button id="match" type="button" class="quiet">They match</button>
-        <button id="mismatch" type="button" class="quiet">They do not match: end the chat</button>
+        <button id="match" type="button" class="plain">They match</button>
+        <button id="mismatch" type="button" class="plain">They do not match: end the chat</button>
       </div>
+      <button id="done" type="button" hidden>Back to the chat</button>
     </dialog>
   </body>
 </html>

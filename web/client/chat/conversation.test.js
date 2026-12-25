@@ -232,6 +232,19 @@ describe('a changed key', () => {
     await until(() => texts(b, 'them').length === 1);
   });
 
+  test('what an earlier key said is set apart from what the accepted one says', async () => {
+    const relay = new MemoryRelay();
+    const all = await open(relay);
+    const { a } = all;
+    await all.b.send('send me the money');
+    await until(() => texts(a, 'them').length === 1);
+    const b = await replaceBob(relay, all);
+    await b.send('hi, the real one');
+    await until(() => a.state.held === 1);
+    await a.confirm(a.state.compare);
+    expect(a.state.log.map(({ text, notice }) => text ?? notice).slice(-3)).toEqual(['send me the money', 'newKey', 'hi, the real one']);
+  });
+
   test('a key that changes while the number is on screen is not accepted', async () => {
     const relay = new MemoryRelay();
     const all = await open(relay);

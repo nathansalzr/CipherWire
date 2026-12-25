@@ -1,68 +1,5 @@
-import { test as base, expect } from '@playwright/test';
-
-// Two or more people, each with their own browser profile, on the page as it is built.
-const site = 'http://localhost:5176';
-const test = base.extend({
-  // Gives new people: { page, context, problems }
-  person: async ({ browser }, use) => {
-    const contexts = [];
-    await use(async () => {
-      const context = await browser.newContext({ baseURL: site });
-      contexts.push(context);
-      return { context, page: await openTab(context) };
-    });
-    // In every test here: nothing went wrong unseen, and the page kept to its own policy.
-    for (const page of contexts.flatMap((context) => context.pages())) expect(problems.get(page)).toEqual([]);
-    await Promise.all(contexts.map((context) => context.close()));
-  },
-});
-
-const problems = new WeakMap();
-async function openTab(context, address = '/') {
-  const page = await context.newPage();
-  problems.set(page, []);
-  page.on('pageerror', (error) => problems.get(page).push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error') problems.get(page).push(message.text()); });
-  await page.goto(address);
-  return page;
-}
-
-const status = (page) => page.getByRole('status');
-const log = (page) => page.getByRole('log');
-const button = (page, name) => page.getByRole('button', { name });
-const OPEN = 'Connected, not verified';
-
-async function startChat(page) {
-  await button(page, 'Start a chat').click();
-  await expect(status(page)).toContainText('Waiting for the other person');
-  return page.getByLabel('Invite link').textContent();
-}
-
-async function joinChat(page, link) {
-  await page.goto(link);
-  await button(page, 'Join the chat').click();
-}
-
-async function say(page, text) {
-  await page.getByLabel('Message').fill(text);
-  await page.getByLabel('Message').press('Enter');
-}
-
-async function together(person) {
-  const [alice, bob] = [await person(), await person()];
-  const link = await startChat(alice.page);
-  await joinChat(bob.page, link);
-  await expect(status(alice.page)).toContainText(OPEN);
-  await expect(status(bob.page)).toContainText(OPEN);
-  return { alice, bob, link };
-}
-
-async function number(page) {
-  await button(page, 'Compare safety numbers').click();
-  const text = await page.getByRole('dialog').getByLabel('Safety number').textContent();
-  expect(text.replace(/\s+/g, ' ').trim()).toMatch(/^\d{5}( \d{5}){11}$/);
-  return text;
-}
+import { expect } from '@playwright/test';
+import { OPEN, bobChanges, button, joinChat, log, match, number, openTab, say, site, startChat, status, test, together } from './people.js';
 
 test('two people start, chat, compare numbers and end', async ({ person }) => {
   const { alice, bob } = await together(person);
@@ -74,10 +11,10 @@ test('two people start, chat, compare numbers and end', async ({ person }) => {
   expect(await log(alice.page).locator('b, a').count()).toBe(0); // text stays text
 
   expect(await number(alice.page)).toBe(await number(bob.page));
-  await button(alice.page, 'They match').click();
+  await match(alice.page);
   await expect(status(alice.page)).toHaveText('Connected, verified');
   await expect(status(bob.page)).toContainText(OPEN); // Bob has to compare for himself
-  await button(bob.page, 'They match').click();
+  await match(bob.page);
   await expect(status(bob.page)).toHaveText('Connected, verified');
 
   alice.page.on('dialog', (dialog) => dialog.accept());
@@ -121,7 +58,7 @@ test('opening an invite does not join by itself', async ({ person }) => {
   const link = await startChat(alice.page);
   await bob.page.goto(link);
   await expect(button(bob.page, 'Join the chat')).toBeVisible();
-  await expect(bob.page.getByText('use Signal')).toBeVisible(); // what it can't promise comes first
+  await expect(bob.page.locator('#join').getByText('use Signal')).toBeVisible(); // what it can't promise comes first
   await alice.page.waitForTimeout(300);
   await expect(status(alice.page)).toContainText('Waiting');
 });
@@ -135,7 +72,7 @@ test('a broken link says so', async ({ person }) => {
 test('both reload and find each other again, still verified', async ({ person }) => {
   const { alice, bob } = await together(person);
   await number(alice.page);
-  await button(alice.page, 'They match').click();
+  await match(alice.page);
   await bob.page.reload();
   await expect(status(alice.page)).toHaveText('Connected, verified');
   await expect(status(bob.page)).toContainText(OPEN);
@@ -164,14 +101,6 @@ test('a third person hears that the line is busy, and the chat goes on', async (
   await expect(log(bob.page)).toContainText('still us');
 });
 
-// Bob's browser data is gone, or it is not Bob.
-async function bobChanges(person, { bob, link }) {
-  await bob.context.close();
-  const other = await person();
-  await joinChat(other.page, link);
-  return other;
-}
-
 test('a changed key blocks the chat until the numbers are compared', async ({ person }) => {
   const people = await together(person);
   const { alice } = people;
@@ -180,16 +109,17 @@ test('a changed key blocks the chat until the numbers are compared', async ({ pe
   await expect(status(alice.page)).toContainText('Blocked');
   await expect(button(alice.page, 'Send')).toBeDisabled();
   await say(bob.page, 'it is me');
-  await expect(alice.page.getByRole('alert')).toContainText('1 message');
+  await expect(alice.page.getByText('1 message is held back')).toBeVisible();
   await expect(log(alice.page)).not.toContainText('it is me');
   // the enter key is no way around the button
   await say(alice.page, 'my secret');
   await expect(log(alice.page)).not.toContainText('my secret');
+  await expect(alice.page.getByText('Not sent. Compare the safety numbers first.')).toBeVisible();
 
   await alice.page.reload(); // nor is a reload
   await expect(alice.page.getByRole('alert')).toContainText('key has changed');
   expect(await number(alice.page)).toBe(await number(bob.page));
-  await button(alice.page, 'They match').click();
+  await match(alice.page);
   await expect(status(alice.page)).toHaveText('Connected, verified');
   await expect(alice.page.getByRole('alert')).toBeHidden();
   await say(alice.page, 'good to see you');
@@ -200,7 +130,7 @@ test('a stranger can not make the alarm go away by leaving', async ({ person }) 
   const people = await together(person);
   const { alice, bob, link } = people;
   await number(alice.page);
-  await button(alice.page, 'They match').click();
+  await match(alice.page);
   await button(bob.page, 'All chats').click();
   await expect(status(alice.page)).toContainText('Waiting');
   const mallory = await person();
@@ -243,11 +173,35 @@ test('a key that changes while the numbers are on screen closes them and saves n
   await expect(status(page)).toContainText('Blocked');
 });
 
+test('a key that changes after "They match" takes that back at once', async ({ person }) => {
+  const people = await together(person);
+  const { page } = people.alice;
+  await number(page);
+  await button(page, 'They match').click();
+  await expect(page.getByRole('dialog')).toContainText('The numbers match');
+  await bobChanges(person, people);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('alert')).toContainText('key has changed');
+  await expect(page.getByRole('alert')).not.toContainText('while you were comparing');
+});
+
+test('"The numbers match" is not said when it could not be saved', async ({ person }) => {
+  const { alice } = await together(person);
+  await number(alice.page);
+  await alice.page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new Error('disk full'); }; });
+  await button(alice.page, 'They match').click();
+  await expect(alice.page.getByRole('alert')).toContainText('could not save');
+  await expect(alice.page.getByRole('dialog')).toBeHidden();
+  await expect(alice.page.getByText('The numbers match')).toBeHidden();
+});
+
 test('numbers that do not match end the chat for good, link included', async ({ person }) => {
   const { alice, bob, link } = await together(person);
   await number(alice.page);
   await button(alice.page, 'They do not match').click();
   await expect(alice.page.getByRole('alert')).toContainText('did not match');
+  await expect(button(alice.page, 'Back to the start')).toBeFocused(); // the way on
+  await expect(alice.page.getByLabel('Message', { exact: true })).toBeHidden();
   await expect(status(bob.page)).toContainText('Waiting');
   await joinChat(alice.page, link);
   await expect(alice.page.getByRole('alert')).toContainText('You ended this chat');
@@ -257,7 +211,7 @@ test('a chat that can not be saved is not started, and says so', async ({ person
   const { page } = await person();
   await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new Error('disk full'); }; });
   await button(page, 'Start a chat').click();
-  await expect(page.getByRole('alert')).toContainText('did not work: disk full');
+  await expect(page.getByRole('alert')).toContainText('disk full');
 });
 
 test('the back to all chats button leaves the chat but keeps it', async ({ person }) => {
@@ -277,7 +231,10 @@ test('numbers that do not match are not forgotten when removing the chat fails',
   await alice.page.addInitScript(() => {
     if (sessionStorage.broken !== 'no') IDBObjectStore.prototype.put = () => { throw new Error('disk full'); };
   });
-  await alice.page.reload(); // it does not connect again, and does not offer to
+  await button(alice.page, 'Back to the start').click(); // it does not connect again, and does not offer to
+  await expect(button(alice.page, 'Start a chat')).toBeVisible();
+  await expect(alice.page.getByRole('alert')).toContainText('did not match');
+  await alice.page.reload(); // nor after a reload
   await expect(alice.page.getByRole('alert')).toContainText('did not match');
   await expect(button(alice.page, 'Start a chat')).toBeVisible();
   await expect(alice.page.getByRole('listitem')).toHaveCount(0);
@@ -303,11 +260,11 @@ test('no part of a link is left in the page after ending or forgetting', async (
 
 test('a text that is too long says so and stays', async ({ person }) => {
   const { alice } = await together(person);
-  await alice.page.getByLabel('Message').evaluate((box) => { box.value = 'x'.repeat(4001); });
+  await alice.page.getByLabel('Message').fill('x'.repeat(4001)); // as pasting would
   await alice.page.getByLabel('Message').press('Enter');
   await expect(alice.page.getByText('too long')).toBeVisible();
   await expect(alice.page.getByLabel('Message')).toHaveValue(/^x{4001}$/);
-  await say(alice.page, 'short');
+  await alice.page.getByLabel('Message').fill('short');
   await expect(alice.page.getByText('too long')).toBeHidden();
 });
 
@@ -353,7 +310,7 @@ test('forgetting this device in one tab ends the chat in another at once', async
   await button(second, 'Forget this device').click();
   await expect(second.getByText('Everything was removed')).toBeVisible();
   await expect(alice.page.getByRole('alert')).toContainText('no longer saved');
-  await expect(button(alice.page, 'Send')).toBeDisabled();
+  await expect(button(alice.page, 'Send')).toBeHidden();
   await expect(log(alice.page)).not.toContainText('before');
   await expect(status(bob.page)).toContainText('Waiting');
   await alice.page.reload(); // which makes no new key
@@ -373,7 +330,7 @@ test('comparing in one tab shows in the list of another at once', async ({ perso
   const second = await openTab(alice.context);
   await expect(second.getByRole('listitem')).toContainText('not verified');
   await number(alice.page);
-  await button(alice.page, 'They match').click();
+  await match(alice.page);
   await expect(second.getByRole('listitem')).toHaveText(/, verified/);
 });
 

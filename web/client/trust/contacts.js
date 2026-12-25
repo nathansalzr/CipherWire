@@ -13,6 +13,14 @@ export class RoomGone extends Error {}
 // Another key has taken the place of the one that was on screen.
 export class KeyChanged extends Error {}
 
+const NAME_LENGTH = 40;
+
+// One short line without invisible characters, or null.
+export function cleanName(text) {
+  const plain = text.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim();
+  return [...plain].slice(0, NAME_LENGTH).join('') || null;
+}
+
 function requireKeys({ peerKey, ownKey }) {
   requireBytes(peerKey, KEY_BYTES, 'public key');
   requireBytes(ownKey, KEY_BYTES, 'own key');
@@ -51,10 +59,11 @@ export class Contacts {
     await this.#store.change(['rooms'], async (tx) => {
       const saved = await tx.get('rooms', room.id);
       if (saved) return void requireUsable(saved);
-      // expected: the key that belongs here. latest: the one seen last. verifiedAs: our own
+      // name: what this person calls the other one. It never leaves this browser, so nobody can
+      // choose a name to look like someone else. expected: the key that belongs here. latest: the one seen last. verifiedAs: our own
       // public key when `expected` was compared, or null. stranger: another key was here, and
       // the person has not dealt with that yet.
-      await tx.put('rooms', room.id, { secret: kept, startedAt: Date.now(), expected: null, latest: null, verifiedAs: null, stranger: false });
+      await tx.put('rooms', room.id, { secret: kept, name: null, startedAt: Date.now(), expected: null, latest: null, verifiedAs: null, stranger: false });
     });
     return room;
   }
@@ -70,16 +79,22 @@ export class Contacts {
   // has been here. stranger: see saveRoom.
   async about(roomId) {
     const room = requireUsable(await this.#store.get('rooms', roomId));
-    return { unusedSecret: room.expected ? null : room.secret, known: Boolean(room.expected), stranger: room.stranger };
+    return { unusedSecret: room.expected ? null : room.secret, known: Boolean(room.expected), stranger: room.stranger, name: room.name };
   }
 
-  // -> [{ id, startedAt, trust, stranger }], newest first. trust is as below, or 'nobody' so far.
+  // -> [{ id, name, startedAt, trust, stranger }], newest first. trust is as below, or 'nobody' so far.
   async list() {
     const own = await this.#store.get('identity', 'me');
     const rooms = (await this.#store.entries('rooms')).filter(([, room]) => !room.ended);
     return rooms
-      .map(([id, room]) => ({ id, startedAt: room.startedAt, trust: listedTrust(room, own?.publicKey), stranger: room.stranger }))
+      .map(([id, room]) => ({ id, name: room.name, startedAt: room.startedAt, trust: listedTrust(room, own?.publicKey), stranger: room.stranger }))
       .sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  async rename(roomId, text) {
+    const name = cleanName(text);
+    await this.#store.change(['rooms'], async (tx) => tx.put('rooms', roomId, { ...(await requireRoom(tx, roomId)), name }));
+    return name;
   }
 
   // For good: what stays is a mark without the secret, so that opening the old link again
