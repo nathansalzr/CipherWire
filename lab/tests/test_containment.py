@@ -533,7 +533,7 @@ def test_no_setting_or_text_names_the_relay():
         if path.suffix not in (".py", ".js", ".html"):
             continue
         text = path.read_text("utf-8")
-        assert not re.search(r"RELAY|WebSocket|wss?://|:8080|room", text), path.name
+        assert not re.search(r"RELAY|WebSocket|wss?://|\b(8080|24743)\b|room", text), path.name
     names = set(re.findall(r'env\.get\("(\w+)"', (LAB / "attack_lab/settings.py").read_text()))
     assert names == {
         "LAB_ADMIN_USER", "LAB_ADMIN_PASSWORD_HASH", "HOST", "PORT", "PUBLIC_ORIGIN", "TRUST_PROXY",
