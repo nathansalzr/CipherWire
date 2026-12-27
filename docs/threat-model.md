@@ -165,4 +165,4 @@ The lab in [`lab/`](../lab/README.md) is a separate program. It shows the attack
 | The lab's fence, and that it has no way to a real chat | [`test_containment.py`](../lab/tests/test_containment.py) |
 | The page's policy, framing and other sites | [`relay.spec.js`](../web/tests/browser/relay.spec.js) |
 
-Tests show that these cases work. They don't show that nothing was missed, which is why an independent review is planned and why the warning at the top stays.
+Tests show that these cases work. They don't show that nothing was missed, and nobody independent has audited the code. That is why the warning at the top stays.

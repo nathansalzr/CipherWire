@@ -13,6 +13,8 @@ npm ci --ignore-scripts
 npm start
 ```
 
+If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `npm`, and `npx.cmd` instead of `npx`, here and below.
+
 Success: it prints `CipherWire is running at http://localhost:24743`. Only this computer can reach it. Ctrl+C stops it. If the port is taken, set `PORT` to another number.
 
 To try a chat you need two people, so two separate browser profiles:
@@ -40,7 +42,7 @@ npx playwright install chromium firefox webkit
 npm run test:browser
 ```
 
-These also check every screen for accessibility problems and at three sizes, and go through a whole chat with only the keyboard. Success: the same tests pass in all three. WebKit is the engine behind Safari, not Safari itself.
+These also check every screen for accessibility problems and at three sizes, and go through a whole chat with only the keyboard. Success: every test passes or is skipped, and none fails. The 3D tests are skipped in Firefox and WebKit. WebKit is the engine behind Safari, not Safari itself.
 
 To run them in an installed Brave as well, say where it is first. The tests use an empty profile, with Shields as they come:
 

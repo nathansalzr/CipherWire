@@ -89,11 +89,12 @@ python -m pip install -r requirements.txt
 
 ```powershell
 py -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-Open three terminals, activate the virtual environment in each, and run one command per terminal:
+Windows blocks PowerShell scripts by default, and activating the environment is one. So on Windows, write `.venv\Scripts\python` wherever a command below starts with `python`. On macOS or Linux, activate the environment in every new terminal.
+
+Open three terminals and run one command in each:
 
 ```bash
 python -m e2ee_chat.server
@@ -159,6 +160,8 @@ npm ci --ignore-scripts
 npm start
 ```
 
+If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `npm`.
+
 It prints `CipherWire is running at http://localhost:24743`. Press **Start a chat**, copy the invite link, open it in a private window or another browser, and press **Join the chat** there. Only your own computer can reach it, and Ctrl+C stops it. If port 24743 is taken, set `PORT` to another number.
 
 **Its limits:** anyone with the link can try to join, so compare the safety numbers on a call, all twelve groups. You also have to trust the site that serves the page. It has not been independently audited: if your safety depends on a private chat, use [Signal](https://signal.org).
@@ -175,9 +178,9 @@ For the course version:
 
 ```bash
 python -m pip install -r requirements-dev.txt
-ruff check .
-ruff format --check .
-pytest
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest
 ```
 
 - More than 150 tests cover framing and hostile input, the relay, the handshake in both connection orders, tampering, downgrade and spoofing attempts, and key pinning.
