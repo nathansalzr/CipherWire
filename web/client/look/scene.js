@@ -139,6 +139,8 @@ function createPlug(paints) {
 
 // --- a scene on a canvas: sizes, the mouse, and drawing only when something moves ---
 
+const HELD_BACK_MS = 900; // browsers give a covered window about one picture a second
+
 function createView(canvas, { slowMs, onMade, onSlow, onFail, onReady }, { place, move }) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   // Asking for errors makes the page wait for the graphics card, over a second in Firefox.
@@ -183,9 +185,11 @@ function createView(canvas, { slowMs, onMade, onSlow, onFail, onReady }, { place
   const draw = safely((time) => {
     frame = 0;
     const passed = last ? time - last : 16;
-    // The first ones prepare everything. One long wait can be a computer that was asleep.
+    // The first ones prepare everything. One long wait can be a computer that was asleep, and
+    // a wait of a second behind another window is the browser saving power.
     pictures += 1;
-    if (pictures > 3) slow = passed > slowMs ? slow + 1 : 0;
+    const heldBack = passed > HELD_BACK_MS && !document.hasFocus();
+    if (pictures > 3) slow = passed > slowMs && !heldBack ? slow + 1 : 0;
     if (slow === 3) return onSlow();
     const seconds = Math.min(passed, 50) / 1000;
     const share = 1 - Math.exp(-seconds * 9);

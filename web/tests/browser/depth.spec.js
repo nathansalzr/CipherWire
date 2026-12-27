@@ -103,6 +103,31 @@ test.describe('3D', () => {
     expect(seen()).toHaveLength(before);
   });
 
+  // Browsers give a covered window about one picture a second, however fast the computer is.
+  const oneASecond = async (person, inFront) => {
+    const { page } = await person();
+    await pretendFast(page, 1000);
+    await page.addInitScript((front) => { document.hasFocus = () => front; }, inFront);
+    await page.setViewportSize({ width: 700, height: 500 });
+    await page.reload();
+    await page.locator('.steps > li').nth(1).evaluate((element) => element.scrollIntoView({ block: 'center' })); // something that moves
+    return page;
+  };
+
+  test('a window in the background is not taken for a slow device', async ({ person }) => {
+    const page = await oneASecond(person, false);
+    await expect(page.locator('.stage.deep canvas')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(2500); // long enough for the same pictures to count as slow in front
+    expect(await page.evaluate(() => sessionStorage.getItem('flat'))).toBeNull();
+    await expect(page.locator('.stage.deep canvas')).toBeVisible();
+  });
+
+  test('one picture a second in front is a slow device', async ({ person }) => {
+    const page = await oneASecond(person, true);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('flat')), { timeout: 20_000 }).toBe('slow');
+    await expect(page.locator('canvas')).toHaveCount(0);
+  });
+
   test('a lost graphics context brings the drawing back', async ({ person }) => {
     const page = await deepPage(person);
     await page.evaluate(() => document.querySelector('.hero canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
