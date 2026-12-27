@@ -30,10 +30,17 @@ To try a chat you need two people, so two separate browser profiles:
 ```
 npm test
 npm run lint
+```
+
+Success: every test passes, and lint prints nothing.
+
+Optional: a load test opens 500 connections and keeps the computer busy for about 20 seconds. It is only needed after changes to the relay:
+
+```
 npm run load
 ```
 
-Success: every test passes, lint prints nothing, and the load test (500 connections, about 20 seconds) ends with "Within limits."
+Success: it ends with "Within limits."
 
 Some tests need real browsers. Playwright downloads its own copies once, about 1.5 GB:
 
