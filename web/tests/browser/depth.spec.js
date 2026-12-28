@@ -17,6 +17,9 @@ const pretendFast = (page, picture = 16) => page.addInitScript((ms) => {
   window.requestAnimationFrame = (work) => frame(() => work(time += ms));
 }, picture);
 
+// Both boards may have to be built first, and each gets 15 seconds before depth.js gives up on it.
+const tooSlow = (page) => expect.poll(() => page.evaluate(() => sessionStorage.getItem('flat')), { timeout: 45_000 }).toBe('slow');
+
 const files = (page) => {
   const seen = [];
   page.on('request', (request) => seen.push(new URL(request.url()).pathname));
@@ -94,7 +97,7 @@ test.describe('3D', () => {
     await page.reload();
     await expect(page.locator('.steps > li').nth(1)).toBeVisible();
     await page.locator('.steps > li').nth(1).evaluate((element) => element.scrollIntoView({ block: 'center' })); // something that moves
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('flat')), { timeout: 20_000 }).toBe('slow');
+    await tooSlow(page);
     await expect(page.locator('#start .field')).toBeVisible();
     await expect(page.locator('canvas')).toHaveCount(0); // neither board
     const before = seen().length;
@@ -124,7 +127,7 @@ test.describe('3D', () => {
 
   test('one picture a second in front is a slow device', async ({ person }) => {
     const page = await oneASecond(person, true);
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('flat')), { timeout: 20_000 }).toBe('slow');
+    await tooSlow(page);
     await expect(page.locator('canvas')).toHaveCount(0);
   });
 
