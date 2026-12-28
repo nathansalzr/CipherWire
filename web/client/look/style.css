@@ -579,7 +579,9 @@ dialog::backdrop { background: rgb(4 12 9 / 0.75); }
   dialog { width: min(44rem, calc(100vw - 1.5rem)); padding-top: 0.8rem; }
   dialog h2 { margin-bottom: 0.2rem; }
   dialog p { max-width: none; margin-bottom: 0; font-size: var(--size-small); line-height: 1.35; }
-  dialog button { min-height: 2.75rem; padding-inline: 1rem; }
+  /* Small enough for one row in a wide font too: a second row would cover the last digits. */
+  dialog button { min-height: 2.75rem; padding-inline: 0.8rem; font-size: var(--size-small); }
+  dialog .row { gap: 0.5rem; }
   #ask { padding-block: 0.5rem 0.7rem; }
   #number { margin-block: 0.5rem; padding-block: 0.5rem; row-gap: 0.1rem; }
 }

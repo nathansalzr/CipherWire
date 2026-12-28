@@ -16,7 +16,8 @@ const address = `http://127.0.0.1:${PORTS.modules}`;
 export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
-  timeout: 20_000,
+  // WebKit on GitHub's computers can need more than 20 seconds for a chat that takes 3 elsewhere.
+  timeout: process.env.CI ? 60_000 : 20_000,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   use: { baseURL: address },

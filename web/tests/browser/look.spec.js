@@ -324,8 +324,12 @@ test.describe('on a phone', () => {
     await number(page);
     await expect(page.getByRole('dialog').getByRole('heading')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'They do not match')).toBeInViewport({ ratio: 1 });
-    const covered = await page.evaluate(() => document.querySelector('#number').getBoundingClientRect().bottom - document.querySelector('#ask').getBoundingClientRect().top);
-    expect(covered).toBeLessThanOrEqual(0); // all of the digits at once
+    const covered = () => page.evaluate(() => document.querySelector('#number').getBoundingClientRect().bottom - document.querySelector('#ask').getBoundingClientRect().top);
+    expect(await covered()).toBeLessThanOrEqual(0); // all of the digits at once
+    // Also on a device that has none of the narrow fonts.
+    await page.evaluate(() => document.documentElement.style.setProperty('--type', 'Verdana, "DejaVu Sans", sans-serif'));
+    expect(await covered()).toBeLessThanOrEqual(0);
+    await expect(button(page, 'They do not match')).toBeInViewport({ ratio: 1 });
   });
 
   test('with very large text, scrolling shows every digit, each on the plate', async ({ person, browserName }) => {
